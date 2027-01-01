@@ -142,7 +142,7 @@ test('the number of someone deleted is not used again', () => { const w = world(
 
 /* ---------- the sheet itself ---------- */
 test('setup makes a tree the site can draw, and never touches a used sheet', () => {
-  const w = make({ code }), t = ok(w.call(A, 'tree')); assert.equal(createFamily(t).root.name, 'سالم'); assert.equal(t.title, 'شجرة عائلة التجريبي'); assert.match(w.said.at(-1), /#tree=REHEARSAL_TREE-1$/);
+  const w = make({ code }), t = ok(w.call(A, 'tree')); assert.equal(createFamily(t).root.name, 'سالم'); assert.equal(t.title, 'شجرة عائلة التجريبي'); assert.match(w.said.at(-1), /^رابط شجرتك\n.*<a [^>]*href="https:\/\/abdallahelyaddak\.github\.io\/family-trees\/#tree=REHEARSAL_TREE-1">/);
   const before = JSON.stringify([...w.tabs.values()].map(s => s.d)); w.answers.push('x', 'y'); w.ctx.setup(); assert.equal(JSON.stringify([...w.tabs.values()].map(s => s.d)), before);
 });
 test('the start page begins with making a copy, can be renewed, and never covers anything else', () => {

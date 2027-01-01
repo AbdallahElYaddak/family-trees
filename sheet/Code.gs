@@ -480,7 +480,16 @@ function connect() {
 
 function showLink() {
   var id = sheet_('Settings') ? deployment_(setting_('address')) : '';
-  tell_(id ? 'رابط شجرتك، أرسله لمن تدعوهم من شاشة «الأعضاء» في الموقع:\n\n' + SITE + '#tree=' + id : 'اربط الموقع أولًا من «٢. ربط الموقع».');
+  if (!id) return tell_('اربط الموقع أولًا من «٢. ربط الموقع».');
+  var link = SITE + '#tree=' + id; // deployment_ lets only letters, digits, - and _ through, so this is safe inside the page below
+  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(
+    '<div dir="rtl" style="font:16px/1.6 Arial,sans-serif"><p style="margin-top:0">أرسله لمن تدعوهم من شاشة «الأعضاء» في الموقع.</p>' +
+    '<p dir="ltr" style="overflow-wrap:anywhere"><a id="link" target="_blank" rel="noopener" href="' + link + '">' + link + '</a></p>' +
+    '<button id="copy" style="font:inherit;padding:5px 16px;cursor:pointer">نسخ الرابط</button> <span id="done" role="status"></span></div>' +
+    '<script>document.getElementById("copy").onclick = function () {' +
+    ' getSelection().selectAllChildren(document.getElementById("link"));' +
+    ' document.getElementById("done").textContent = document.execCommand("copy") ? "نُسخ الرابط" : "تعذر النسخ. الرابط محدد، فاضغط Ctrl+C"; };</script>'
+  ).setWidth(520).setHeight(230), 'رابط شجرتك');
 }
 
 /** Run by the site's owner, in the template sheet only: writes the page that tells an admin what to do. Run again, it renews that page. */
