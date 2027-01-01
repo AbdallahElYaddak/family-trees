@@ -104,6 +104,37 @@ test('a formula stays text everywhere it is written', () => {
   assert.equal(person(w, 5).name, f); assert.equal(w.rows('Marriages')[1].from, '=2'); assert.ok(![...w.tabs.values()].some(s => JSON.stringify(s.d).includes('#RAN#')));
 });
 
+/* ---------- years ---------- */
+test('the years in this family: a wife who died before her birth and married before it', () => {
+  const w = world(), wife = (born, died, from) => w.call(A, 'change', add('spouse', 3, { name: 'سعاد', gender: 'f', born, died }, { from }));
+  assert.equal(error(wife('1951', '1950', '1949')), 'died_before_born'); assert.equal(error(wife('1951', '', '1949')), 'married_before_born'); assert.equal(error(wife('1930', '1950', '1951')), 'married_after_died');
+  assert.equal(w.rows('People').length, 5); assert.equal(w.rows('Marriages').length, 1); ok(wife('1930', '1950', '1949'));
+});
+test('impossible years are refused between parents, children and marriages', () => {
+  const w = world(), set = (id, c) => w.call(A, 'change', edit(id, c, {})); ok(set(1, { born: '1900', died: '1950' })); ok(set(2, { born: '1905', died: '1940' }));
+  assert.equal(error(set(3, { born: '1900' })), 'born_before_parent'); assert.equal(error(set(3, { born: '1941' })), 'born_after_mother'); assert.equal(error(set(5, { born: '2999' })), 'year_in_future');
+  ok(set(3, { born: '1925', died: '1950' })); assert.equal(error(set(5, { born: '1952' })), 'born_after_father'); ok(set(5, { born: '1951' }));
+  const m = (changes, before) => w.call(A, 'change', { op: { kind: 'marriage', marriage: '1', changes, before } });
+  assert.equal(error(m({ from: '1930', to: '1929' })), 'marriage_ends_first'); assert.equal(error(m({ to: '1945' })), 'married_after_died'); assert.equal(error(m({ from: '2999' })), 'year_in_future'); ok(m({ from: '1924', to: '1940' }));
+  assert.equal(error(w.call(M, 'suggest', edit(5, { died: '1900' }, {}))), 'died_before_born');
+});
+test('years are read as people write them, and only what is certain is refused', () => {
+  const w = make({ code }), y = s => { const r = w.ctx.years_(s); return r && [...r]; };
+  assert.deepEqual(y('1951'), [1951, 1951]); assert.deepEqual(y('١٩٥١'), [1951, 1951]); assert.deepEqual(y('12/3/1951'), [1951, 1951]); assert.deepEqual(y('12 مارس 1951 م'), [1951, 1951]); assert.deepEqual(y('1950 أو 1952'), [1950, 1952]);
+  assert.deepEqual(y('1370 هـ'), [1950, 1952]); assert.deepEqual(y('53 ق.هـ'), [569, 571]); assert.deepEqual(y('11هـ'), [631, 633]); assert.deepEqual(y('نحو 1900'), [1890, 1910]); for (const s of ['', 'غير معروف', '12/3', '12345']) assert.equal(y(s), null);
+  ok(w.call(A, 'change', edit(1, { born: '1370 هـ', died: '1951' }, {}))); ok(w.call(A, 'change', edit(1, { born: 'نحو 1955' }, { born: '1370 هـ' })));
+});
+test('bad years already in the sheet do not stop other work, and can be put right one at a time', () => {
+  const w = world(); w.add('People', { id: 6, name: 'سعاد', gender: 'f', born: '1951', died: '1950' }); w.add('Marriages', { id: 2, husband: 3, wife: 6, from: '1949' });
+  ok(w.call(A, 'change', edit(5, { work: 'x' }, {}))); ok(w.call(A, 'change', edit(6, { bio: 'x' }, {}))); ok(w.call(A, 'change', edit(6, { died: '2010' }, { died: '1950' })));
+  assert.equal(error(w.call(A, 'change', edit(6, { born: '1952' }, { born: '1951' }))), 'married_before_born'); ok(w.call(A, 'change', { op: { kind: 'marriage', marriage: '2', changes: { from: '1975' }, before: { from: '1949' } } }));
+  for (const n of [4, 3]) ok(w.call(A, 'undo', { change: n })); assert.equal(person(w, 6).died, '1950');
+});
+test('the made-up family has no impossible year', () => {
+  const w = make({ code }), d = JSON.parse(readFileSync(new URL('../site/data/sample.json', import.meta.url), 'utf8')), text = r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, String(v)]));
+  const t = { People: d.people.map(p => ({ born: '', died: '', ...text(p) })), Marriages: d.marriages.map(m => ({ from: '', to: '', ...text(m) })) }; assert.deepEqual(Object.keys(w.ctx.impossible_(t)), []);
+});
+
 /* ---------- suggestions ---------- */
 test('a suggestion waits, shows old and new, and is applied once when approved', () => {
   const w = world(); ok(w.call(M, 'suggest', edit(5, { name: 'يونس' }, { name: 'أحمد' }))); assert.equal(person(w, 5).name, 'أحمد');

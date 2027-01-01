@@ -46,6 +46,14 @@ node scripts/mutate-sheet.js  takes each check out of the sheet's script and see
   sheet says the person is no longer invited.
 - `public` in the Settings tab: `yes` lets anyone with the link read the tree.
 
+## Years
+
+Dates are free text. When a year can be read from them, the script refuses what cannot be:
+dying before birth, marrying before birth or after death, a marriage ending before it began,
+a child born no later than a parent, after the mother's death, or more than a year after the
+father's, and years that have not come. Hijri years need `هـ` after them. A mistake already
+in the sheet does not stop other changes.
+
 ## How a family is drawn
 
 - The tree holds the first ancestor's descendants. A husband or wife from outside has a

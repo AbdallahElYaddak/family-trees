@@ -276,8 +276,62 @@ function validate_(t) {
   if (left.length) throw fail_('parent_loop', left[0].id);
 }
 
+/* ---------- years ---------- */
+
+/**
+ * The years a text may mean, as [earliest, latest] in the Gregorian calendar, or null when it
+ * holds none. Dates are free text: "1951", "12/3/1951", "١٣٧٠ هـ", "53 ق.هـ", "نحو 1900", "1950 أو 1951".
+ */
+function years_(text) {
+  var s = String(text).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }), from = Infinity, to = -Infinity, m;
+  var find = /(?<!\d)(\d{1,4})(?!\d)\s*(ق\s*[.]?\s*)?(هـ|ه|م)?(?![\u0621-\u064A])/g;
+  while ((m = find.exec(s))) {
+    if (m[1].length < 3 && !m[3]) continue; // a day or a month
+    var y = Number(m[1]) * (m[2] && m[3] ? -1 : 1), slack = 0;
+    if (m[3] && m[3] !== 'م') { y = Math.round(y * 0.970224 + 621.577); slack = 1; }
+    from = Math.min(from, y - slack); to = Math.max(to, y + slack);
+  }
+  if (from > to) return null;
+  return /نحو|حوالي|حوالى|تقريب|قراب|[~؟?]/.test(s) ? [from - 10, to + 10] : [from, to];
+}
+
+/** Everything about the years that cannot be. Each has a key that holds the years too, so a change is judged only by what it adds. */
+function impossible_(t) {
+  var list = {}, by = {}, now = new Date(Date.now() + 864e5).getUTCFullYear();
+  t.People.forEach(function (p) { by[p.id] = { id: p.id, born: years_(p.born), died: years_(p.died) }; });
+  var add = function (code, person, a, b) { list[[code, person, a, b].join('|')] = { code: code, person: person }; };
+  var before = function (a, b) { return a && b && a[1] < b[0]; };
+  t.People.forEach(function (row) {
+    var p = by[row.id], father = by[row.father], mother = by[row.mother];
+    [p.born, p.died].forEach(function (y) { if (y && y[0] > now) add('year_in_future', p.id, y); });
+    if (before(p.died, p.born)) add('died_before_born', p.id, p.died, p.born);
+    [father, mother].forEach(function (x) { if (x && p.born && x.born && p.born[1] <= x.born[0]) add('born_before_parent', p.id, p.born, x.born); });
+    if (mother && before(mother.died, p.born)) add('born_after_mother', p.id, mother.died, p.born);
+    if (father && father.died && before([0, father.died[1] + 1], p.born)) add('born_after_father', p.id, father.died, p.born);
+  });
+  t.Marriages.forEach(function (m) {
+    var from = years_(m.from), to = years_(m.to);
+    if (before(to, from)) add('marriage_ends_first', m.husband, to, from);
+    [from, to].forEach(function (y) {
+      if (y && y[0] > now) add('year_in_future', m.husband, y, m.wife);
+      [by[m.husband], by[m.wife]].forEach(function (x) {
+        if (before(y, x.born)) add('married_before_born', x.id, y, x.born);
+        if (before(x.died, y)) add('married_after_died', x.id, y, x.died);
+      });
+    });
+  });
+  return list;
+}
+
+/** Refuses a change that brings in an impossible year. One that was in the sheet already does not stop other work. */
+function refuseNew_(known, t) {
+  var now = impossible_(t);
+  Object.keys(now).forEach(function (k) { if (!Object.prototype.hasOwnProperty.call(known, k)) throw fail_(now[k].code, now[k].person); });
+}
+
 /** Checks the result in memory first, then writes it and its history. Returns the change's number. */
 function apply_(puts, t, who, what) {
+  var undoing = puts.some(function (p) { return Object.prototype.hasOwnProperty.call(p, 'expect'); }), known = undoing ? null : impossible_(t);
   var steps = puts.map(function (p) {
     var old = find_(t, p.tab, p.key), before = old ? copy_(old) : null;
     if (Object.prototype.hasOwnProperty.call(p, 'expect') && pack_(p.tab, before) !== p.expect) throw fail_('changed_meanwhile', p.key);
@@ -287,6 +341,7 @@ function apply_(puts, t, who, what) {
     return { tab: p.tab, key: p.key, before: pack_(p.tab, before), after: pack_(p.tab, p.row), old: old, row: p.row };
   });
   validate_(t);
+  if (known) refuseNew_(known, t); // an undo only puts back what was accepted before
   var number = String(rows_('History').reduce(function (m, r) { return Math.max(m, Number(r.change) || 0); }, 0) + 1), when = new Date().toISOString();
   steps.filter(function (s) { return s.row; }).forEach(function (s) {
     if (s.old.row_) write_(s.tab, s.old.row_, s.old); else { s.old.row_ = append_(s.tab, s.old); }
@@ -326,11 +381,13 @@ function suggest_(req, who) {
   });
 }
 function apply_dry_(puts, t) {
+  var known = impossible_(t);
   puts.forEach(function (p) {
     var old = find_(t, p.tab, p.key);
     if (old) TABS[p.tab].forEach(function (f) { old[f] = p.row[f]; }); else t[p.tab].push(copy_(p.row));
   });
   validate_(t);
+  refuseNew_(known, t);
 }
 
 /** The waiting suggestions, each with the values the tree holds now for what it would change. */
