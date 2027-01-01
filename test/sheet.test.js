@@ -151,6 +151,9 @@ test('the start page begins with making a copy, can be renewed, and never covers
   first().d.push(['old line']); w.ctx.makeStartPage(); assert.deepEqual(first().d.map(r => r[0]), page);
   const other = make({ code, setup: false }); [...other.tabs.values()][0].d.push(['mine']); assert.throws(() => other.ctx.makeStartPage(), /not empty/); assert.deepEqual([...other.tabs.values()][0].d, [['mine']]);
 });
+test('after setup the admin is back on the start page, where the next step is', () => {
+  const w = make({ code, setup: false }); w.ctx.makeStartPage(); w.ctx.setup(); assert.equal(w.rows('People').length, 1); assert.equal(w.active(), 'ابدأ هنا');
+});
 test('a wrong address is not accepted', () => { const w = make({ code }); w.answers.push('https://evil.test/macros/s/x/exec'); w.ctx.connect(); assert.match(w.rows('Settings').find(s => s.key === 'address').value, /REHEARSAL/); });
 test('errors say nothing about the inside, and the lock is released', () => {
   const w = world(); assert.deepEqual(w.post('not json'), { ok: false, error: 'failed' }); assert.equal(w.log.length, 1); assert.equal(error(w.call(A, 'constructor')), 'unknown_action');

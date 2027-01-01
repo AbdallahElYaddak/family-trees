@@ -464,6 +464,8 @@ function setup() {
   [['title', 'شجرة عائلة ' + family], ['family', family], ['root', '1'], ['public', 'no'], ['address', '']].forEach(function (r) { append_('Settings', { key: r[0], value: r[1] }); });
   append_('People', { id: '1', name: name.slice(0, LIMITS.other), gender: 'm' });
   append_('Members', { email: tidyEmail_(Session.getEffectiveUser().getEmail()), role: 'admin' });
+  book.setActiveSheet(book.getSheetByName('ابدأ هنا') || book.getSheets()[0]); // each new tab had come to the front
+  SpreadsheetApp.flush();
   tell_('تم تجهيز الشجرة. الخطوة التالية: انشر البرنامج كما هو مكتوب في صفحة «ابدأ هنا»، ثم اختر «٢. ربط الموقع».');
 }
 

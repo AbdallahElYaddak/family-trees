@@ -35,7 +35,8 @@ export function world({ code = CODE, answers = ['سالم', 'التجريبي'],
         setFontWeight: () => range, setWrap: () => range, setFontSize: () => range }; return range; } };
     return self;
   };
-  const book = { getSheetByName: n => tabs.get(n) || null, getSheets: () => [...tabs.values()], insertSheet: n => { tabs.set(n, sheet(n)); return tabs.get(n); } };
+  const book = { getSheetByName: n => tabs.get(n) || null, getSheets: () => [...tabs.values()], insertSheet: n => { tabs.set(n, sheet(n)); book.active = n; return tabs.get(n); },
+    setActiveSheet: s => { book.active = [...tabs].find(([, x]) => x === s)[0]; } };
   tabs.set('Sheet1', sheet('Sheet1'));
   const menu = { addItem: () => menu, addToUi() {} };
   const ui = { Button: { OK: 1 }, ButtonSet: { OK_CANCEL: 1 }, createMenu: () => menu, alert: t => said.push(t),
@@ -60,5 +61,5 @@ export function world({ code = CODE, answers = ['سالم', 'التجريبي'],
   const post = body => JSON.parse(ctx.doPost({ postData: { contents: body } }).t);
   const call = (token, action, more) => post(JSON.stringify({ token, action, ...more }));
   if (setup) { ctx.setup(); answers.push(address(DEPLOYMENT)); ctx.connect(); }
-  return { ctx, tabs, rows, add, set, call, post, log, said, answers, fetches: () => fetches, locks: () => locks };
+  return { ctx, tabs, active: () => book.active, rows, add, set, call, post, log, said, answers, fetches: () => fetches, locks: () => locks };
 }
