@@ -16,8 +16,40 @@ const WORDS = {
     born: 'الميلاد', died: 'الوفاة', place: 'المكان', work: 'العمل', number: 'الرقم',
     parents: 'الوالدان', father: 'الأب', mother: 'الأم',
     wife: 'الزوجة', husband: 'الزوج', married: 'الزواج', children: 'الأبناء', noChildren: 'لا أبناء مسجلون', otherUnknown: { m: 'أبناء لم تُسجل أمهم', f: 'أبناء لم يُسجل أبوهم' },
-    siblings: 'الإخوة والأخوات', half: 'إخوة من أحد الوالدين', about: 'نبذة', photos: 'الصور', photoOf: name => `صورة ${name}`
+    siblings: 'الإخوة والأخوات', half: 'إخوة من أحد الوالدين', about: 'نبذة', photos: 'الصور', photoOf: name => `صورة ${name}`,
+
+    private: 'شجرة عائلة خاصة', privateNote: 'هذه الشجرة للمدعوين فقط. ادخل بحساب Google الذي دُعيت به.', badLink: 'رابط الشجرة غير صحيح. اطلب من المشرف إرساله مرة أخرى.',
+    signIn: 'دخول', signOut: 'خروج', again: 'إعادة المحاولة', opening: 'جارٍ فتح الشجرة…', refresh: 'تحديث', refreshing: 'جارٍ التحديث…', refreshed: 'الشجرة محدّثة',
+    savedCopy: when => `نسخة محفوظة على هذا الجهاز منذ ${whole(when)}.`, signInToRefresh: 'ادخل بحسابك لتحديثها.',
+    notInvited: email => `الحساب ${whole(email)} ليس من المدعوين إلى هذه الشجرة. اطلب من المشرف دعوته، أو ادخل بحساب آخر.`,
+    edit: 'تعديل', add: 'إضافة قريب', remove: 'حذف', suggestEdit: 'اقتراح تعديل', suggestAdd: 'اقتراح إضافة قريب', sendSuggestion: 'إرسال الاقتراح',
+    suggestNote: 'يصل اقتراحك إلى المشرف، ولا يتغير شيء في الشجرة قبل موافقته.', removeNote: 'سيُحذف هذا الشخص من الشجرة مع زواجه إن كان مسجلًا. يمكن التراجع عن ذلك من السجل.',
+    save: 'حفظ', cancel: 'إلغاء', clear: 'مسح', wait: 'لحظة…', loading: 'جارٍ التحميل…', savedChange: 'تم الحفظ', suggested: 'أُرسل اقتراحك، وينتظر موافقة المشرف',
+    choose: 'اختر', man: 'ذكر', woman: 'أنثى', yes: 'نعم', empty: 'فارغ', nobody: 'غير مسجل', notRecorded: 'غير مسجل',
+    relation: 'صلة القرابة', sonOf: 'ابن', daughterOf: 'ابنة', spouse: 'زوج أو زوجة', parent: 'أب أو أم', who: 'الشخص', newPerson: 'شخص جديد', oldPerson: 'شخص موجود في الشجرة',
+    manage: 'إدارة', suggestions: 'الاقتراحات', members: 'الأعضاء', history: 'السجل', noSuggestions: 'لا توجد اقتراحات تنتظر موافقتك', noHistory: 'لا توجد تغييرات بعد',
+    adding: 'إضافة', approve: 'موافقة', decline: 'رفض', approved: 'أُضيف الاقتراح إلى الشجرة', declined: 'رُفض الاقتراح', newerValue: 'تغيرت هذه البيانات قبل موافقتك، فلم يُحفظ شيء. القيم الظاهرة الآن هي الأحدث.',
+    email: 'البريد الإلكتروني', role: 'الدور', roles: { admin: 'مشرف', member: 'عضو' }, invite: 'دعوة', saveRole: 'حفظ الدور', removeMember: 'إزالة', sure: 'تأكيد الإزالة',
+    inviteNote: 'لا تُرسل الدعوة رسالة. أرسل هذا الرابط بنفسك، ولن يفتح الشجرة إلا لمن أضفته هنا:', copyLink: 'نسخ الرابط', copied: 'نُسخ الرابط', copyByHand: 'تعذر النسخ، فانسخ الرابط المحدد بنفسك',
+    undo: 'تراجع عن هذا التغيير', undoDone: 'تم التراجع', undoneBy: n => `تم التراجع عنه في التغيير ${n}`, suggestedBy: email => `اقتراح من ${whole(email)}`, marriage: 'زواج', firstAncestor: 'الجد الأكبر للشجرة',
+    changes: { add: 'إضافة', edit: 'تعديل', delete: 'حذف', member: 'الأعضاء', undo: 'تراجع عن التغيير', suggestion: 'موافقة على اقتراح' },
+    field: { name: 'الاسم الأول', surname: 'اسم العائلة إن كان مختلفًا', gender: 'الجنس', born: 'الميلاد', died: 'الوفاة', place: 'المكان', work: 'العمل', bio: 'نبذة', unsure: 'اسم غير مؤكد', hint: 'ملاحظة على الاسم',
+      father: 'الأب', mother: 'الأم', husband: 'الزوج', wife: 'الزوجة', from: 'سنة الزواج', to: 'نهاية الزواج', note: 'ملاحظة', other: 'الوالد الآخر', existing: 'الشخص', role: 'الدور', value: 'القيمة' },
+    /* Why something was refused, in words. nameOf: a person's name from their number. */
+    refused: (e, nameOf) => ({
+      offline: 'تعذر الاتصال. تحقق من الإنترنت ثم أعد المحاولة.', no_answer: 'انقطع الاتصال قبل وصول الرد. اضغط «تحديث» لترى هل تم التغيير قبل أن تعيده.',
+      google_blocked: 'تعذر تحميل زر الدخول من Google. قد يكون في المتصفح ما يمنعه.', not_set_up: 'لم يكتمل ربط هذه الشجرة بالموقع بعد. على المشرف إكمال الخطوات في ورقته.',
+      not_allowed: 'لا تسمح صلاحيتك بذلك.', bad_sign_in: 'لم يُقبل الدخول. ادخل مرة أخرى.', sign_in_expired: 'انتهت مدة الدخول. ادخل مرة أخرى.', sign_in_for_another_tree: 'هذا الدخول لشجرة أخرى. ادخل مرة أخرى.',
+      busy: 'الشجرة مشغولة بتغيير آخر. أعد المحاولة بعد لحظات.', changed_meanwhile: 'تغيرت هذه البيانات بعد أن فتحتها، فلم يُحفظ شيء. اضغط «تحديث» وراجعها ثم أعد المحاولة.',
+      nothing_to_change: 'لم يتغير شيء.', choose_person: 'اختر الشخص أولًا.', name_needed: 'الاسم الأول مطلوب.', gender_needed: 'حدد الجنس أولًا' + (e.person ? `: ${nameOf(e.person)}` : '') + '.', too_long: 'النص أطول من المسموح.',
+      no_such_person: 'هذا الشخص لم يعد في الشجرة.', no_such_father: 'الأب المحدد غير صحيح: يجب أن يكون رجلًا موجودًا في الشجرة.', no_such_mother: 'الأم المحددة غير صحيحة: يجب أن تكون امرأة موجودة في الشجرة.',
+      parent_loop: 'لا يصح ذلك: سيصبح شخص جدًا لنفسه.', has_children: 'لا يمكن الحذف: له أبناء في الشجرة.', is_root: 'لا يمكن حذف الجد الأكبر للشجرة.', has_parent: 'هذا الوالد مسجل من قبل.',
+      already_married: 'هذا الزواج مسجل من قبل.', bad_marriage: 'هذا الزواج غير صحيح.', too_many: 'لديك 50 اقتراحًا تنتظر الموافقة. انتظر مراجعتها أولًا.', not_waiting: 'عولج هذا من قبل.',
+      duplicate_id: `في الورقة شخصان بالرقم نفسه: ${e.person}. على المشرف تصحيح أحدهما في الورقة.`,
+      last_admin: 'يجب أن يبقى للشجرة مشرف واحد على الأقل.', bad_email: 'البريد الإلكتروني غير صحيح.' })[e.code] || 'حدث خطأ، ولم يُنفذ الطلب.'
   }
 };
+/** Keeps an email or a date in one piece inside Arabic text. */
+export const whole = s => `\u2068${s}\u2069`;
 export const lang = 'ar';
 export const t = WORDS[lang];

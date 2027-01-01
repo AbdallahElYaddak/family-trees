@@ -27,6 +27,17 @@ Agreed with the project's owner on 2027-01-01.
 - Still open: how photos are stored. The trial's way asks each admin for access to all their Drive files, which is too wide. Find a narrower way before the photo stage.
 - Before release: check Google's signature in full. The trial used Google's development lookup.
 
+## Sign-in and editing (agreed 2027-01-01)
+
+| Subject | Decision |
+|---|---|
+| Getting a sheet | The admin copies one empty template sheet with the script inside. The template holds no family data |
+| Inviting | A Members screen on the site: an email and a role |
+| Suggestions | A normal user can suggest editing a person or adding a relative, not deleting |
+| Deleting | Admins only, and only someone with no children in the tree |
+| History | Every change is kept with who, when and the old value, and can be undone |
+| Copy on the device | The tree opens at once from a saved copy, with a Refresh button. Signing out erases it |
+
 ## Historical figures
 
 | Subject | Decision |

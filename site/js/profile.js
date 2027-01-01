@@ -1,7 +1,6 @@
 // One person's page: who they are, their relatives as links, and their pictures.
 import { t } from './text.js';
-
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+import { el } from './dom.js';
 
 /** Only pictures from the web over https, from this site, or held in the data itself. */
 export function safePicture(src) {
@@ -16,8 +15,8 @@ export function fullName(family, p) {
   return `${name} ${last.surname || (family.fathers(p.id, 99).pop() === family.root ? family.family : '')}`.trim();
 }
 
-/** Fills the box. open(id) goes to another person; show(id) goes to their place in the tree. */
-export function fillProfile(box, family, p, { open, show, enlarge }) {
+/** Fills the box. open(id) goes to another person; show(id) goes to their place in the tree. actions: more buttons. */
+export function fillProfile(box, family, p, { open, show, enlarge, actions = [] }) {
   box.textContent = '';
   const link = x => { const b = el('button', 'who', x.name + (x.surname ? ' ' + x.surname : '')); b.type = 'button'; b.onclick = () => open(x.id); return b; };
   const links = list => { const d = el('div', 'whos'); d.append(...list.map(link)); return d; };
@@ -30,7 +29,9 @@ export function fillProfile(box, family, p, { open, show, enlarge }) {
   names.append(h, el('p', 'full', fullName(family, p)));
   if (p.unsure) names.append(el('p', 'unsure', t.unsure + (p.hint ? `: ${p.hint}` : '')));
   head.append(face, names); box.append(head);
-  if (family.node(p.id)) { const b = el('button', 'main', t.showInTree); b.type = 'button'; b.onclick = () => show(p.id); box.append(b); }
+  const row = el('div', 'acts');
+  if (family.node(p.id)) { const b = el('button', 'main', t.showInTree); b.type = 'button'; b.onclick = () => show(p.id); row.append(b); }
+  row.append(...actions); if (row.children.length) box.append(row);
 
   const facts = el('dl');
   for (const k of ['born', 'died', 'place', 'work']) if (p[k]) facts.append(el('dt', '', t[k]), el('dd', '', String(p[k])));

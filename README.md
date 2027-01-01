@@ -5,14 +5,18 @@ Google Sheet; this repository holds the code only, never a family's data.
 
 What has been agreed so far is in [docs/decisions.md](docs/decisions.md).
 
-## Now: the viewer
+## What it does now
 
-Shows a made-up family in two themes, with a profile for each person. It only reads;
-signing in and editing come next.
+- Without a tree's link, it shows a made-up family in two themes, with a profile for each person.
+- With a link (`#tree=…`), it opens a private tree for the people invited to it. Admins edit;
+  members suggest edits and new relatives for an admin to approve. Every change is kept in
+  the history and can be undone.
 
 ```
-node scripts/serve.js      shows the site at http://localhost:8795
-npm test                   runs the tests (Node 18 or later)
+node scripts/serve.js         shows the site at http://localhost:8795
+node scripts/rehearse.js      a made-up private tree with three made-up people, without Google
+npm test                      runs the tests (Node 18 or later)
+node scripts/mutate-sheet.js  takes each check out of the sheet's script and sees that the tests notice
 ```
 
 | Path | What it is |
@@ -23,9 +27,24 @@ npm test                   runs the tests (Node 18 or later)
 | `site/js/olive.js` | The olive tree |
 | `site/js/profile.js` | A person's profile |
 | `site/js/export.js` | PDF and printing |
+| `site/js/session.js` | Signing in, asking a tree's script, and the copy kept on the device |
+| `site/js/editor.js` | Forms, suggestions, members and history |
+| `site/js/config.js` | The site's Google client |
+| `sheet/` | The script inside each admin's private sheet, and the permissions it asks for |
 | `site/js/text.js` | Every word on the page, ready for a second language |
 | `site/data/sample.json` | The made-up family |
 | `site/art/` | The olive tree's pictures, generated with AI. If one is missing, the page shows the diagram |
+
+## How a private tree stays private
+
+- The sheet is never shared. Its script runs as the admin and answers only the people in
+  its Members tab; their role is read again on every request.
+- The script accepts a sign-in only when Google signed it, for this site and for this tree.
+  One tree's owner cannot use a visitor's sign-in on another tree.
+- It asks the admin for that one sheet, not for their Drive.
+- The copy on a device is erased on signing out, when someone else signs in, or when the
+  sheet says the person is no longer invited.
+- `public` in the Settings tab: `yes` lets anyone with the link read the tree.
 
 ## How a family is drawn
 
