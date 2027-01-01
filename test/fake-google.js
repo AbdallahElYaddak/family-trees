@@ -27,7 +27,7 @@ export function world({ code = CODE, answers = ['سالم', 'التجريبي'],
   const tabs = new Map(), log = [], said = [], cache = new Map(); let fetches = 0, locks = 0;
   const stored = v => v[0] === "'" ? v.slice(1) : v[0] === '=' ? '#RAN#' : v;
   const sheet = name => {
-    const d = [], self = { d, getLastRow: () => d.length, setFrozenRows() {}, setColumnWidth() {}, setRightToLeft: () => self,
+    const d = [], self = { d, getName: () => name, clear() { d.length = 0; return self; }, getLastRow: () => d.length, setFrozenRows() {}, setColumnWidth() {}, setRightToLeft: () => self,
       setName(n) { tabs.delete(name); name = n; tabs.set(n, self); return self; }, deleteRow(r) { d.splice(r - 1, 1); },
       getRange: (r, c, h, w) => { const range = {
         getDisplayValues: () => Array.from({ length: h }, (_, i) => Array.from({ length: w }, (_, j) => String((d[r - 1 + i] || [])[c - 1 + j] ?? ''))),

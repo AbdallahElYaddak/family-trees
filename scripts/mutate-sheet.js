@@ -59,6 +59,7 @@ const CUTS = [
   ['formulas stay text', "return v === '' ? '' : \"'\" + v;", 'return v;'],
   ['numbers not reused', "function (h) { return h.tab === tab; }", 'function (h) { return false; }'],
   ['used sheet untouched', "if (tabs.some(function (n) { return book.getSheetByName(n); }))", 'if (false)'],
+  ['start page covers nothing else', "else if (s.getLastRow() > 0) throw new Error(", "else if (false) throw new Error("],
   ['address checked', "if (!deployment_(address)) return tell_(", 'if (false) return tell_('],
   ['errors keep quiet', "error: err && err.code || 'failed'", "error: err && err.code || String(err)"],
   ['lock released', 'finally { lock.releaseLock(); }', 'finally { }']
