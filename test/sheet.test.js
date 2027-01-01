@@ -69,6 +69,18 @@ test('a wife, a husband and an existing person can be married once', () => {
   assert.deepEqual(w.rows('Marriages').slice(1).map(m => [m.husband, m.wife, m.from]), [['3', '6', '1950'], ['5', '4', '']]);
   assert.equal(error(w.call(A, 'change', add('spouse', 4, undefined, { existing: 5 }))), 'already_married'); assert.equal(error(w.call(A, 'change', add('spouse', 3, { name: 'x', gender: 'm' }))), 'bad_marriage');
 });
+test('a marriage is corrected, recorded when known only from children, and removed when it has none', () => {
+  const w = world(), c = op => w.call(A, 'change', { op }), m = id => w.rows('Marriages').find(x => x.id === String(id));
+  ok(c({ kind: 'marriage', marriage: '1', changes: { from: '=1', to: '1948', husband: '5' }, before: {} })); assert.deepEqual([m(1).husband, m(1).from, m(1).to], ['1', '=1', '1948']);
+  assert.equal(error(c({ kind: 'marriage', marriage: '1', changes: { to: '1950' }, before: { to: '1940' } })), 'changed_meanwhile'); assert.equal(error(c({ kind: 'marriage', marriage: '1', changes: { to: '1948' } })), 'nothing_to_change');
+  assert.equal(error(c({ kind: 'unmarry', marriage: '1' })), 'marriage_has_children'); assert.equal(error(c({ kind: 'unmarry', marriage: '9' })), 'no_such_marriage'); assert.equal(error(c({ kind: 'marriage', marriage: '9', changes: { to: 'x' } })), 'no_such_marriage');
+  w.add('People', { id: 6, name: 'ريم', gender: 'f' }); w.add('People', { id: 7, name: 'كرم', gender: 'm', father: 5, mother: 6 });
+  ok(c({ kind: 'marriage', marriage: '', husband: '5', wife: '6', changes: { from: '1970' }, before: {} })); assert.deepEqual([m(2).husband, m(2).wife, m(2).from], ['5', '6', '1970']);
+  assert.equal(error(c({ kind: 'marriage', husband: '5', wife: '6', changes: { from: '1971' } })), 'already_married'); assert.equal(error(c({ kind: 'marriage', husband: '5', wife: '99', changes: { from: '1971' } })), 'no_such_person');
+  ok(c({ kind: 'delete', person: '7' })); ok(c({ kind: 'unmarry', marriage: '2' })); assert.equal(m(2), undefined); assert.equal(person(w, 6).name, 'ريم');
+  ok(w.call(A, 'undo', { change: '4' })); assert.equal(m(2).from, '1970');
+  for (const kind of ['marriage', 'unmarry']) assert.equal(error(w.call(M, 'suggest', { op: { kind, marriage: '1', changes: { to: 'x' } } })), 'not_allowed');
+});
 test('a father above the first ancestor becomes the first ancestor', () => {
   const w = world(), t = ok(w.call(A, 'change', add('parent', 1, { name: 'حسن', gender: 'm' }))).tree; assert.equal(t.root, '6'); assert.equal(createFamily(t).nodes.size, 5);
   assert.equal(error(w.call(A, 'change', add('parent', 1, { name: 'x', gender: 'm' }))), 'has_parent');

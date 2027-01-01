@@ -15,8 +15,8 @@ export function fullName(family, p) {
   return `${name} ${last.surname || (family.fathers(p.id, 99).pop() === family.root ? family.family : '')}`.trim();
 }
 
-/** Fills the box. open(id) goes to another person; show(id) goes to their place in the tree. actions: more buttons. */
-export function fillProfile(box, family, p, { open, show, enlarge, actions = [] }) {
+/** Fills the box. open(id) goes to another person; show(id) goes to their place in the tree. actions: more buttons; marriageActions(m): those of one marriage. */
+export function fillProfile(box, family, p, { open, show, enlarge, actions = [], marriageActions = () => [] }) {
   box.textContent = '';
   const link = x => { const b = el('button', 'who', x.name + (x.surname ? ' ' + x.surname : '')); b.type = 'button'; b.onclick = () => open(x.id); return b; };
   const links = list => { const d = el('div', 'whos'); d.append(...list.map(link)); return d; };
@@ -49,6 +49,7 @@ export function fillProfile(box, family, p, { open, show, enlarge, actions = [] 
     if (m.spouse) { const s = el('p'); s.append(link(m.spouse)); if (years) s.append(` ${t.married}: ${years}`); d.append(s); }
     if (m.note) d.append(el('p', '', m.note));
     if (m.children.length) d.append(...(m.spouse ? [el('h4', '', t.children)] : []), links(m.children)); else d.append(el('p', 'quiet', t.noChildren));
+    const more = m.spouse ? marriageActions(m) : []; if (more.length) { const a = el('div', 'acts'); a.append(...more); d.append(a); }
     section(m.spouse ? (p.gender === 'f' ? t.husband : t.wife) : t.otherUnknown[p.gender] || t.children, d);
   }
   const { full, half } = family.siblings(p.id);

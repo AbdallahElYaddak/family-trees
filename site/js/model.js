@@ -46,7 +46,7 @@ export function createFamily(data) {
     const other = c => c.father === String(id) ? c.mother : c.father;
     const list = marriages.filter(m => m.husband === String(id) || m.wife === String(id)).map(m => {
       const spouse = m.husband === String(id) ? m.wife : m.husband;
-      return { spouse: get(spouse), from: m.from, to: m.to, note: m.note, children: own.filter(c => other(c) === spouse) };
+      return { id: m.id || '', husband: m.husband, wife: m.wife, spouse: get(spouse), from: m.from, to: m.to, note: m.note, children: own.filter(c => other(c) === spouse) };
     });
     const alone = own.filter(c => !other(c));
     if (alone.length) list.push({ spouse: null, children: alone });

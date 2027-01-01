@@ -53,5 +53,7 @@ node scripts/mutate-sheet.js  takes each check out of the sheet's script and see
 - When two cousins marry, their children are drawn once, under the father. Both parents'
   profiles list them.
 - In the olive tree, children are grouped by their other parent when there is more than one.
+- A couple known only from their children is shown as married. Recording the marriage adds
+  its years and a note.
 - In the diagram, an oval marks a line that passes through a woman, and a dashed edge an
   unconfirmed name.

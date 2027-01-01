@@ -29,7 +29,7 @@ function draw() {
 }
 async function setTheme(next, id) {
   if (next === 'olive') {
-    if (id && family.node(id).k.length) focus = id;
+    if (id && family.node(id)?.k.length) focus = id;
     say(t.drawing);
     try { await loadOlive(); } catch { next = 'diagram'; say(t.oliveFailed); }
     await new Promise(r => setTimeout(r, 30));
@@ -77,10 +77,10 @@ map.addEventListener('dblclick', e => { const n = e.target.closest('.n'); if (n)
 
 function mark() {
   map.querySelectorAll('.n.sel').forEach(e => e.classList.remove('sel')); const bar = $('chosen'); bar.textContent = '';
-  const n = family.node(sel);
-  if (!n) { const s = document.createElement('span'); s.className = 'quiet'; s.textContent = `${t.hint} ${t.people(family.people.size)}`; bar.append(s); return; }
-  map.querySelectorAll(`.n[data-i="${CSS.escape(n.i)}"]`).forEach(e => e.classList.add('sel'));
-  const s = document.createElement('strong'); s.textContent = fullName(family, family.get(n.i)); bar.append(s, button(t.profile, 'main', () => openProfile(n.i)));
+  const p = family.get(sel), n = family.node(sel); // someone from outside has no place of their own, so no n
+  if (!p) { const s = document.createElement('span'); s.className = 'quiet'; s.textContent = `${t.hint} ${t.people(family.people.size)}`; bar.append(s); return; }
+  map.querySelectorAll(`.n[data-i="${CSS.escape(p.id)}"]`).forEach(e => e.classList.add('sel'));
+  const s = document.createElement('strong'); s.textContent = fullName(family, p); bar.append(s, button(t.profile, 'main', () => openProfile(p.id))); if (!n) return;
   if (n.k.length && !(theme === 'olive' && n.i === focus)) bar.append(button(t.branch, '', () => setTheme('olive', n.i)));
   if (theme === 'diagram' && n.k.length && n.p) bar.append(button(folded.has(n.i) ? t.unfold(n.size - 1) : t.fold, '', () => { folded.has(n.i) ? folded.delete(n.i) : folded.add(n.i); draw(); }));
 }
@@ -94,7 +94,7 @@ function openProfile(id) { if (inAddress() === String(id)) showProfile(); else l
 function showProfile(again) {
   const p = family?.get(inAddress()), at = $('who').scrollTop; // an unknown number opens nobody
   const d = $('profile'); if (!p) { if (d.open) d.close(); return; }
-  fillProfile($('who'), family, p, { open: openProfile, show: id => { closeProfile(); goTo(id); }, enlarge, actions: editor ? editor.actions(p) : [] });
+  fillProfile($('who'), family, p, { open: openProfile, show: id => { closeProfile(); goTo(id); }, enlarge, actions: editor ? editor.actions(p) : [], marriageActions: m => editor ? editor.marriageActions(p, m) : [] });
   if (again && d.open) { $('who').scrollTop = at; return; } // the same person with newer facts
   if (!d.open) d.showModal(); $('who').scrollTop = 0; $('who-name').focus();
 }
@@ -152,7 +152,7 @@ let shown = '', role = '', editor = null, session = null;
 async function use(data) {
   const text = JSON.stringify(data); if (text === shown) return;
   family = createFamily(data); shown = text; role = tree ? data.role || '' : ''; document.title = $('title').textContent = family.title;
-  if (!family.node(focus)) focus = family.root.id; if (!family.node(sel)) sel = ''; folded = new Set([...folded].filter(id => family.node(id)));
+  if (!family.node(focus)) focus = family.root.id; if (!family.get(sel)) sel = ''; folded = new Set([...folded].filter(id => family.node(id)));
   if (drawn) { draw(); if (theme === 'olive') fit(); } else await setTheme('olive');
   showProfile(true);
 }

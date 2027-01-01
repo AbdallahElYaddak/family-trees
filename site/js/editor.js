@@ -111,6 +111,21 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
 
   function remove(p) { open(`${t.remove}: ${nameOf(p.id)}`, el('p', '', t.removeNote), form(t.remove, [], () => send({ kind: 'delete', person: p.id }))); }
 
+  /** m may be a couple known only from their children: then it has no number, and is recorded now. */
+  function editMarriage(p, m) {
+    const part = el('div', 'fields'); part.append(field('from', m.from), field('to', m.to), field('note', m.note));
+    open(`${t.editMarriage}: ${nameOf(p.id)} ${t.and}${nameOf(m.spouse.id)}`, form(t.save, [part], v => {
+      const e = editOp(m, v); if (!e) throw Object.assign(new Error(), { code: 'nothing_to_change' });
+      return send({ kind: 'marriage', marriage: m.id, husband: m.husband, wife: m.wife, changes: e.changes, before: e.before });
+    }));
+  }
+  function removeMarriage(p, m) { open(`${t.removeMarriage}: ${nameOf(p.id)} ${t.and}${nameOf(m.spouse.id)}`, el('p', '', t.removeMarriageNote), form(t.removeMarriage, [], () => send({ kind: 'unmarry', marriage: m.id }))); }
+  /** The buttons one marriage gets: for admins only. */
+  function marriageActions(p, m) {
+    if (role() !== 'admin') return [];
+    return [button(t.editMarriage, '', () => editMarriage(p, m)), ...(m.id && !m.children.length ? [button(t.removeMarriage, '', () => removeMarriage(p, m))] : [])];
+  }
+
   /** The buttons a profile gets. */
   function actions(p) {
     if (!role()) return [];
@@ -186,5 +201,5 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
     }
   }
 
-  return { actions, manage: () => list('suggestions') };
+  return { actions, marriageActions, manage: () => list('suggestions') };
 }

@@ -9,7 +9,7 @@
  */
 
 /** The site's Google client. Public by nature: it says which site a sign-in was made for. */
-var CLIENT_ID = '';
+var CLIENT_ID = '340659361453-a55plffcoe6ltgh1ve5hl60r4gouv679.apps.googleusercontent.com';
 var SITE = 'https://abdallahelyaddak.github.io/family-trees/';
 
 /* Each tab and its columns. The first column is the row's key, except in Suggestions and History, which only grow. */
@@ -159,20 +159,29 @@ function view_(t, who) {
  *   { kind: 'add', relation: 'child', of, other, changes }
  *   { kind: 'add', relation: 'spouse' | 'parent', of, existing | changes, from }
  *   { kind: 'delete', person }
+ *   { kind: 'marriage', marriage, changes, before }   without a number: { husband, wife } are recorded as married
+ *   { kind: 'unmarry', marriage }
  * Returns what to write: [{ tab, key, row }], where row null removes it. Nothing is written here.
  */
 function plan_(op, t) {
   var get = function (id) { var p = find_(t, 'People', id); if (!p) throw fail_('no_such_person'); return p; };
   var puts = [];
   if (op.kind === 'edit') {
-    var p = get(op.person), c = clean_(op.changes), saw = op.before || {}, row = copy_(p);
-    Object.keys(c).forEach(function (f) {
-      if (c[f] === p[f]) return;
-      if (String(saw[f] === undefined ? '' : saw[f]) !== p[f]) throw fail_('changed_meanwhile', p.id);
-      row[f] = c[f]; puts.length = 0; puts.push({ tab: 'People', key: p.id, row: row });
-    });
-    if (!puts.length) throw fail_('nothing_to_change');
-    return puts;
+    var p = get(op.person);
+    return [{ tab: 'People', key: p.id, row: merge_(p, clean_(op.changes, EDITABLE), op.before || {}) }];
+  }
+  if (op.kind === 'marriage' || op.kind === 'unmarry') {
+    var m = op.marriage ? find_(t, 'Marriages', op.marriage) : null;
+    if (op.marriage && !m || !op.marriage && op.kind === 'unmarry') throw fail_('no_such_marriage');
+    if (op.kind === 'unmarry') {
+      if (t.People.some(function (x) { return x.father === m.husband && x.mother === m.wife; })) throw fail_('marriage_has_children');
+      return [{ tab: 'Marriages', key: m.id, row: null }];
+    }
+    var facts = clean_(op.changes, ['from', 'to', 'note']);
+    if (m) return [{ tab: 'Marriages', key: m.id, row: merge_(m, facts, op.before || {}) }];
+    unmarried_(t, op.husband, op.wife);
+    var made = nextId_(t, 'Marriages');
+    return [{ tab: 'Marriages', key: made, row: { id: made, husband: get(op.husband).id, wife: get(op.wife).id, from: facts.from || '', to: facts.to || '', note: facts.note || '' } }];
   }
   if (op.kind === 'delete') {
     var d = get(op.person);
@@ -185,7 +194,7 @@ function plan_(op, t) {
   var of = get(op.of), someone;
   if (op.existing && op.relation !== 'child') someone = copy_(get(op.existing));
   else {
-    someone = { id: nextId_(t, 'People') }; var given = clean_(op.changes);
+    someone = { id: nextId_(t, 'People') }; var given = clean_(op.changes, EDITABLE);
     EDITABLE.forEach(function (f) { someone[f] = given[f] || ''; });
     if (!/^[mf]$/.test(someone.gender)) throw fail_('gender_needed');
     someone.father = someone.mother = '';
@@ -197,7 +206,7 @@ function plan_(op, t) {
     if (op.other) someone[of.gender === 'f' ? 'father' : 'mother'] = get(op.other).id;
   } else if (op.relation === 'spouse') {
     var h = of.gender === 'f' ? someone.id : of.id, w = of.gender === 'f' ? of.id : someone.id;
-    if (t.Marriages.some(function (m) { return m.husband === h && m.wife === w; })) throw fail_('already_married', of.id);
+    unmarried_(t, h, w);
     var mid = nextId_(t, 'Marriages');
     puts.push({ tab: 'Marriages', key: mid, row: { id: mid, husband: h, wife: w, from: short_(op.from), to: '', note: '' } });
   } else if (op.relation === 'parent') {
@@ -211,10 +220,26 @@ function plan_(op, t) {
   return puts;
 }
 
+function unmarried_(t, husband, wife) {
+  if (t.Marriages.some(function (m) { return m.husband === String(husband) && m.wife === String(wife); })) throw fail_('already_married');
+}
+
+/** The row with the changes in it. Refused when a value is no longer the one the user saw. */
+function merge_(old, changes, saw) {
+  var row = copy_(old), any = false;
+  Object.keys(changes).forEach(function (f) {
+    if (changes[f] === old[f]) return;
+    if (String(saw[f] === undefined ? '' : saw[f]) !== old[f]) throw fail_('changed_meanwhile', old.id);
+    row[f] = changes[f]; any = true;
+  });
+  if (!any) throw fail_('nothing_to_change');
+  return row;
+}
+
 /** Keeps only the fields that may be changed, as tidy text of a sane length. */
-function clean_(changes) {
+function clean_(changes, fields) {
   var o = {};
-  EDITABLE.forEach(function (f) {
+  fields.forEach(function (f) {
     if (!changes || !Object.prototype.hasOwnProperty.call(changes, f)) return;
     var v = String(changes[f] === null ? '' : changes[f]).trim();
     if (v.length > (LIMITS[f] || LIMITS.other)) throw fail_('too_long');
@@ -293,8 +318,8 @@ function suggest_(req, who) {
     apply_dry_(plan_(op, t), t);
     /* Only the parts plan_ reads are kept. */
     var keep = {}; ['kind', 'person', 'relation', 'of', 'other', 'existing', 'from'].forEach(function (k) { if (op[k]) keep[k] = short_(op[k]); });
-    if (op.changes) keep.changes = clean_(op.changes);
-    if (op.kind === 'edit') keep.before = clean_(op.before);
+    if (op.changes) keep.changes = clean_(op.changes, EDITABLE);
+    if (op.kind === 'edit') keep.before = clean_(op.before, EDITABLE);
     var id = String(rows_('Suggestions').reduce(function (m, r) { return Math.max(m, Number(r.id) || 0); }, 0) + 1);
     append_('Suggestions', { id: id, when: new Date().toISOString(), by: who.email, op: JSON.stringify(keep), status: 'waiting', decidedBy: '', decidedAt: '' });
     return { suggestion: id };
