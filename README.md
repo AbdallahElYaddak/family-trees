@@ -51,8 +51,20 @@ node scripts/mutate-sheet.js  takes each check out of the sheet's script and see
 Dates are free text. When a year can be read from them, the script refuses what cannot be:
 dying before birth, marrying before birth or after death, a marriage ending before it began,
 a child born no later than a parent, after the mother's death, or more than a year after the
-father's, and years that have not come. Hijri years need `هـ` after them. A mistake already
-in the sheet does not stop other changes.
+father's, and years that have not come. It also refuses the unlikely. Each
+limit is a row in the Settings tab; an empty one is switched off:
+
+| Row | Usual limit |
+|---|---|
+| `maxLife` | A life of 120 years at most |
+| `minMarriageAge` | Married at 10 or older |
+| `minParentAge` | A parent at 12 or older |
+| `maxMotherAge` | A mother at 60 or younger |
+
+The form has a
+list beside each year for its calendar; a Hijri year is kept with `هـ` after it. A mistake
+already in the sheet does not stop other changes. Historical figures are in the site's own
+files and are not held to the unlikely limits.
 
 ## How a family is drawn
 

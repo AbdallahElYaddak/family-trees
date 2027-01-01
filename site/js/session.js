@@ -3,7 +3,7 @@ import { CLIENT_ID, SIGN_IN_SCRIPT, apiFor } from './config.js';
 
 const read = (store, key) => { try { return JSON.parse(store.getItem(key)); } catch { return null; } };
 const write = (store, key, v) => { try { store.setItem(key, JSON.stringify(v)); } catch { /* full or blocked: the site works without it */ } };
-const fault = (code, person) => Object.assign(new Error(code), { code, person });
+const fault = (code, person, limit) => Object.assign(new Error(code), { code, person, limit });
 
 /** What a sign-in says about itself. Only for showing and timing: the script does the real check. */
 export function claims(token) {
@@ -30,7 +30,7 @@ export function createSession(tree, { signIn }) {
     } catch { throw fault(['suggest', 'change', 'decide', 'member', 'undo'].includes(action) ? 'no_answer' : 'offline'); }
     if (answer.ok) return answer.data;
     if (/^(bad_sign_in|sign_in_expired|sign_in_for_another_tree)$/.test(answer.error)) sessionStorage.removeItem(TOKEN);
-    throw fault(answer.error || 'failed', answer.person);
+    throw fault(answer.error || 'failed', answer.person, answer.limit);
   }
 
   return {

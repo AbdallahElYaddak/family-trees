@@ -124,6 +124,27 @@ test('years are read as people write them, and only what is certain is refused',
   assert.deepEqual(y('1370 هـ'), [1950, 1952]); assert.deepEqual(y('53 ق.هـ'), [569, 571]); assert.deepEqual(y('11هـ'), [631, 633]); assert.deepEqual(y('نحو 1900'), [1890, 1910]); for (const s of ['', 'غير معروف', '12/3', '12345']) assert.equal(y(s), null);
   ok(w.call(A, 'change', edit(1, { born: '1370 هـ', died: '1951' }, {}))); ok(w.call(A, 'change', edit(1, { born: 'نحو 1955' }, { born: '1370 هـ' })));
 });
+test('unlikely years are refused: a life over 120, a marriage before 10, a parent under 12, a mother over 60', () => {
+  const w = world(), set = (id, c) => w.call(A, 'change', edit(id, c, {})), wife = (born, from) => w.call(A, 'change', add('spouse', 4, { name: 'كرم', gender: 'm', born }, { from }));
+  assert.equal(error(set(5, { born: '1800', died: '1921' })), 'lived_too_long'); ok(set(5, { born: '1920' })); assert.equal(error(set(3, { born: '1700' })), 'lived_too_long');
+  assert.equal(error(wife('1370', '1949')), 'lived_too_long'); assert.equal(error(wife('1940', '1949')), 'married_too_young'); ok(wife('1370 هـ', '1961'));
+  assert.equal(error(set(3, { born: '1909' })), 'parent_too_young'); ok(set(3, { born: '1908' })); assert.equal(error(set(2, { born: '1847' })), 'mother_too_old'); ok(set(2, { born: '1848' })); ok(set(1, { born: '1840' }));
+});
+test('the limits are the Settings tab\'s: changed, switched off, missing or nonsense', () => {
+  const w = world(), set = (id, c) => w.call(A, 'change', edit(id, c, {})), rows = () => w.tabs.get('Settings').d;
+  assert.deepEqual(w.rows('Settings').slice(-4).map(r => [r.key, r.value, Boolean(r.note)]), [['maxLife', '120', true], ['minMarriageAge', '10', true], ['minParentAge', '12', true], ['maxMotherAge', '60', true]]);
+  ok(set(3, { born: '1900' })); w.set('minParentAge', '٢٠'); const r = set(5, { born: '1919' }); assert.deepEqual([r.error, r.limit], ['parent_too_young', 20]); w.set('minParentAge', ''); ok(set(5, { born: '1905' }));
+  w.set('maxLife', 'كثير'); assert.equal(set(5, { died: '2026' }).limit, 120); w.set('maxLife', '130'); ok(set(5, { died: '2026' }));
+  w.set('maxMotherAge', '50'); assert.equal(set(2, { born: '1849' }).limit, 50); rows().splice(rows().findIndex(x => x[0] === 'maxMotherAge'), 1); ok(set(2, { born: '1849' })); assert.equal(w.call(A, 'change', edit(2, { born: '1839' }, { born: '1849' })).limit, 60);
+  w.set('minMarriageAge', '18'); assert.equal(w.call(A, 'change', { op: { kind: 'marriage', marriage: '1', changes: { from: '1866' } } }).limit, 18);
+});
+test('a sheet made before the limits still works, with the usual ones', () => {
+  const w = world(), d = w.tabs.get('Settings').d; d.splice(6); d.forEach(r => r.splice(2)); assert.equal(d.length, 6);
+  assert.equal(w.call(A, 'change', edit(5, { born: '1800', died: '1921' }, {})).limit, 120); ok(w.call(A, 'change', edit(5, { born: '1920' }, {}))); ok(w.call(A, 'change', add('parent', 1, { name: 'حسن', gender: 'm' })));
+});
+test('a new first ancestor keeps the notes in the Settings tab, and can be undone', () => {
+  const w = world(), note = () => w.rows('Settings').find(r => r.key === 'root').note, was = note(); assert.ok(was); ok(w.call(A, 'change', add('parent', 1, { name: 'حسن', gender: 'm' }))); assert.equal(note(), was); ok(w.call(A, 'undo', { change: '1' })); assert.equal(note(), was);
+});
 test('bad years already in the sheet do not stop other work, and can be put right one at a time', () => {
   const w = world(); w.add('People', { id: 6, name: 'سعاد', gender: 'f', born: '1951', died: '1950' }); w.add('Marriages', { id: 2, husband: 3, wife: 6, from: '1949' });
   ok(w.call(A, 'change', edit(5, { work: 'x' }, {}))); ok(w.call(A, 'change', edit(6, { bio: 'x' }, {}))); ok(w.call(A, 'change', edit(6, { died: '2010' }, { died: '1950' })));
@@ -132,7 +153,7 @@ test('bad years already in the sheet do not stop other work, and can be put righ
 });
 test('the made-up family has no impossible year', () => {
   const w = make({ code }), d = JSON.parse(readFileSync(new URL('../site/data/sample.json', import.meta.url), 'utf8')), text = r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, String(v)]));
-  const t = { People: d.people.map(p => ({ born: '', died: '', ...text(p) })), Marriages: d.marriages.map(m => ({ from: '', to: '', ...text(m) })) }; assert.deepEqual(Object.keys(w.ctx.impossible_(t)), []);
+  const t = { People: d.people.map(p => ({ born: '', died: '', ...text(p) })), Marriages: d.marriages.map(m => ({ from: '', to: '', ...text(m) })), Settings: [] }; assert.deepEqual(Object.keys(w.ctx.impossible_(t)), []);
 });
 
 /* ---------- suggestions ---------- */

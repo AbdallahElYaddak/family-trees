@@ -36,6 +36,8 @@ Agreed with the project's owner on 2027-01-01.
 | Suggestions | A normal user can suggest editing a person or adding a relative, not deleting |
 | Deleting | Admins only, and only someone with no children in the tree |
 | History | Every change is kept with who, when and the old value, and can be undone |
+| Years | Impossible years are refused, and unlikely ones (a life over 120, a marriage before 10, a parent under 12, a mother over 60). The unlikely limits are in each tree's Settings tab. Historical figures are not held to them |
+| Calendar | A list beside each year: م or هـ |
 | Copy on the device | The tree opens at once from a saved copy, with a Refresh button. Signing out erases it |
 
 ## Historical figures

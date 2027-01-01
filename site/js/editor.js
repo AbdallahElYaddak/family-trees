@@ -11,6 +11,15 @@ export function editOp(p, values) {
   return Object.keys(changes).length ? { kind: 'edit', person: p.id, changes, before } : null;
 }
 
+/* A year is kept as text with its calendar after it: "1370 هـ". Without one it is Gregorian. */
+const HIJRI = /ه(?:ـ|(?![\u0621-\u064A]))/;
+export function splitYear(text = '') {
+  const s = String(text), one = s.match(/^([^هم]*[\d٠-٩])\s*هـ?\s*$/);
+  return one ? { text: one[1], calendar: 'هـ' } : { text: s, calendar: HIJRI.test(s) && !/[\d٠-٩]\s*م(?![\u0621-\u064A])/.test(s) ? 'هـ' : 'م' };
+}
+export const joinYear = (text, calendar) => text.trim() && calendar === 'هـ' && !HIJRI.test(text) ? `${text.trim()} هـ` : text;
+const YEARS = ['born', 'died', 'from', 'to'];
+
 /**
  * dialog, body: the box. family(): the tree now. role(): 'admin' or 'member'. call(action, more): asks the script.
  * done(tree): shows a new tree. link: the tree's address, to send to relatives.
@@ -27,7 +36,7 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
   async function run(b, error, fn) {
     const all = [...body.querySelectorAll('button,input,select,textarea')].filter(x => !x.disabled), word = b.textContent;
     error.textContent = ''; all.forEach(x => { x.disabled = true; }); b.textContent = t.wait;
-    try { await fn(); } catch (e) { if (e.code !== 'closed') error.textContent = t.refused(e, nameOf); if (!e.code) console.error(e); }
+    try { await fn(); } catch (e) { if (!family()?.get(e.person)) e.person = undefined; /* someone being added has no name to show yet */ if (e.code !== 'closed') error.textContent = t.refused(e, nameOf); if (!e.code) console.error(e); }
     finally { all.forEach(x => { x.disabled = false; }); b.textContent = word; }
   }
   const alertLine = () => { const p = el('p', 'error'); p.setAttribute('role', 'alert'); return p; };
@@ -37,7 +46,11 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
   function field(key, value = '') {
     const l = el('label', key === 'bio' ? 'wide' : ''), i = el(key === 'bio' ? 'textarea' : 'input');
     i.name = key; i.value = value; i.maxLength = key === 'bio' ? 5000 : 200; if (key === 'bio') i.rows = 4; if (key === 'name') i.required = true;
-    l.append(el('span', '', t.field[key]), i); return l;
+    l.append(el('span', '', t.field[key]));
+    if (!YEARS.includes(key)) { l.append(i); return l; }
+    const y = splitYear(value), s = el('select'), row = el('div', 'year'); i.value = y.text; i.maxLength = 190; s.name = `${key}-calendar`; s.ariaLabel = `${t.field[key]}: ${t.calendar}`;
+    for (const c of ['م', 'هـ']) { const o = el('option', '', c); o.value = c; s.append(o); }
+    s.value = y.calendar; row.append(i, s); l.append(row); return l;
   }
   function choice(key, label, options, value = '') {
     const l = el('label'), s = el('select'); s.name = key;
@@ -57,7 +70,9 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
   function form(word, parts, send) {
     const f = el('form'), b = el('button', 'main', word), error = alertLine(), foot = el('div', 'foot');
     b.type = 'submit'; foot.append(b, button(t.cancel, '', () => dialog.close())); f.append(...parts, error, foot);
-    f.onsubmit = e => { e.preventDefault(); if (b.disabled) return; const v = Object.fromEntries([...new FormData(f)].map(([k, x]) => [k, x.replace(/\r\n/g, '\n')])); run(b, error, () => send(v)); };
+    f.onsubmit = e => { e.preventDefault(); if (b.disabled) return; const v = Object.fromEntries([...new FormData(f)].map(([k, x]) => [k, x.replace(/\r\n/g, '\n')]));
+      for (const k of YEARS) if (`${k}-calendar` in v) { v[k] = joinYear(v[k], v[`${k}-calendar`]); delete v[`${k}-calendar`]; }
+      run(b, error, () => send(v)); };
     return f;
   }
   async function send(op) {
