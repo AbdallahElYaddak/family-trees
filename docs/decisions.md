@@ -12,6 +12,7 @@ Agreed with the project's owner on 2027-01-01.
 | Who sees a tree | Only people the admin invites. The admin can make a tree public |
 | Cloning | Only when the admin allows it. The clone is a separate copy in the user's own sheet |
 | Themes | The olive tree and the simple diagram, kept from version 7 (`reference/`) |
+| Artwork | The olive tree's pictures were generated with AI, and may be published |
 | Profiles | One per person, with details and pictures |
 | Language | Arabic first, built so English can be added |
 | First real tree | The family tree in `reference/`, only after the trial passes with made-up names |

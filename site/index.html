@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>شجرة العائلة</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/app.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<header class="bar">
+  <h1 id="title"></h1>
+  <div id="themes" role="group"><button type="button" id="olive"></button><button type="button" id="diagram"></button></div>
+  <div class="search"><input id="find" type="search" autocomplete="off"><div id="found" hidden></div></div>
+  <button type="button" id="zoomIn">+</button><button type="button" id="zoomOut">−</button><button type="button" id="fit"></button>
+  <button type="button" id="up" hidden></button><button type="button" id="top" hidden></button>
+  <button type="button" id="numbers"></button><button type="button" id="pdf"></button><button type="button" id="print"></button>
+</header>
+<svg id="map" xmlns="http://www.w3.org/2000/svg"></svg>
+<div id="chosen" role="status"></div>
+<div id="toast" role="status"></div>
+<dialog id="profile" aria-labelledby="who-name"><button type="button" class="close"></button><div id="who"></div></dialog>
+<dialog id="picture"><button type="button" class="close"></button><img id="big" alt=""><p id="caption"></p></dialog>
+</body>
+</html>
