@@ -25,7 +25,7 @@ npm test                   runs the tests (Node 18 or later)
 | `site/js/export.js` | PDF and printing |
 | `site/js/text.js` | Every word on the page, ready for a second language |
 | `site/data/sample.json` | The made-up family |
-| `site/art/` | The olive tree's pictures. Not in the repository yet: their source is being confirmed. Without them the page shows the diagram |
+| `site/art/` | The olive tree's pictures, generated with AI. If one is missing, the page shows the diagram |
 
 ## How a family is drawn
 
