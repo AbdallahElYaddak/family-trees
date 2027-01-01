@@ -1,0 +1,45 @@
+# Family Trees: decisions
+
+Agreed with the project's owner on 2027-01-01.
+
+| Subject | Decision |
+|---|---|
+| Kind | A reusable tool: each admin brings their own tree |
+| Hosting | GitHub Pages, from a public repo. No family data and no sheet links in the repo |
+| Family data | A private Google Sheet per tree, owned by its admin. Never shared or published |
+| Saving | A script inside each admin's sheet reads and writes it, and checks every request |
+| Roles | Admins edit directly. Normal users suggest; an admin approves |
+| Who sees a tree | Only people the admin invites. The admin can make a tree public |
+| Cloning | Only when the admin allows it. The clone is a separate copy in the user's own sheet |
+| Themes | The olive tree and the simple diagram, kept from version 7 (`reference/`) |
+| Profiles | One per person, with details and pictures |
+| Language | Arabic first, built so English can be added |
+| First real tree | The family tree in `reference/`, only after the trial passes with made-up names |
+| Git | `reference/` stays out of Git: it holds relatives' names |
+
+## Sign-in and saving: trial passed on 2027-01-01
+
+- People sign in with the Google button. Each sign-in is tied to one tree, so another tree refuses it.
+- The private sheet, roles, suggestions, approval and a private photo all worked on real Google.
+- Requests took 1.4 to 4.1 seconds, so the site must not make people wait for each one.
+- A second Google account worked as a relative, while the sheet's own link refused it.
+- Still open: how photos are stored. The trial's way asks each admin for access to all their Drive files, which is too wide. Find a narrower way before the photo stage.
+- Before release: check Google's signature in full. The trial used Google's development lookup.
+
+## Historical figures
+
+| Subject | Decision |
+|---|---|
+| Data | Files in the site's repo |
+| First tree | The Prophet Muhammad ﷺ |
+| Upwards | Ancestors to Adnan, then the disputed names to Ismail and Ibrahim, marked "scholars differ" |
+| Downwards | Children, grandchildren and the well-documented early generations. More in stages |
+| Every entry | Carries its source, and a "scholars differ" mark where it applies |
+| Pictures | No drawings of the Prophet ﷺ, other prophets, his family or the companions. The name in calligraphy instead |
+| Approval | The owner, or someone trusted in seerah, before anything goes public |
+| Corrections | A "Suggest a correction" form that saves to a private sheet of the owner's |
+
+## Needed beyond version 7
+
+- Each person links to both a father and a mother.
+- A person can have several marriages.
