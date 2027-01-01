@@ -94,7 +94,7 @@ function openProfile(id) { if (inAddress() === String(id)) showProfile(); else l
 function showProfile(again) {
   const p = family?.get(inAddress()), at = $('who').scrollTop; // an unknown number opens nobody
   const d = $('profile'); if (!p) { if (d.open) d.close(); return; }
-  fillProfile($('who'), family, p, { open: openProfile, show: id => { closeProfile(); goTo(id); }, enlarge, actions: editor ? editor.actions(p) : [], marriageActions: m => editor ? editor.marriageActions(p, m) : [] });
+  fillProfile($('who'), family, p, { calendar, calendarSwitch: () => calendarSwitch(true), open: openProfile, show: id => { closeProfile(); goTo(id); }, enlarge, actions: editor ? editor.actions(p) : [], marriageActions: m => editor ? editor.marriageActions(p, m) : [] });
   if (again && d.open) { $('who').scrollTop = at; return; } // the same person with newer facts
   if (!d.open) d.showModal(); $('who').scrollTop = 0; $('who-name').focus();
 }
@@ -107,6 +107,22 @@ for (const d of document.querySelectorAll('dialog')) {
   const close = d.id === 'profile' ? closeProfile : d.id === 'door' ? () => { if (family) { d.close(); leaveDoor(); } } : () => d.close();
   d.querySelector('.close').onclick = close; d.querySelector('.close').textContent = t.close;
   d.addEventListener('click', e => { if (e.target === d) close(); });
+}
+
+/* ---------- the calendar dates are shown in ---------- */
+
+let calendar = 'g';
+const chosenCalendar = () => { try { const c = localStorage.getItem('calendar'); return c === 'g' || c === 'h' ? c : ''; } catch { return ''; } };
+function calendarSwitch(inProfile) {
+  const s = document.createElement('div'); s.className = 'switch'; s.setAttribute('role', 'group'); s.ariaLabel = t.calendar;
+  for (const c of ['g', 'h']) { const b = button(t.calendars[c].sign, '', () => setCalendar(c, inProfile)); b.ariaLabel = t.calendars[c].name; b.setAttribute('aria-pressed', c === calendar); s.append(b); }
+  return s;
+}
+function showCalendar(c) { calendar = c; $('calendars').replaceChildren(calendarSwitch()); }
+/** Every date changes at once. The choice is this person's own, and this device keeps it. */
+function setCalendar(c, inProfile) {
+  try { localStorage.setItem('calendar', c); } catch { /* blocked: it holds until the page is closed */ }
+  showCalendar(c); showProfile(true); (inProfile ? $('who') : $('calendars')).querySelector('.switch [aria-pressed=true]')?.focus();
 }
 
 /* ---------- search ---------- */
@@ -151,7 +167,7 @@ let wait; addEventListener('resize', () => { clearTimeout(wait); wait = setTimeo
 let shown = '', role = '', editor = null, session = null;
 async function use(data) {
   const text = JSON.stringify(data); if (text === shown) return;
-  family = createFamily(data); shown = text; role = tree ? data.role || '' : ''; document.title = $('title').textContent = family.title;
+  family = createFamily(data); shown = text; role = tree ? data.role || '' : ''; document.title = $('title').textContent = family.title; showCalendar(chosenCalendar() || (data.calendar === 'h' ? 'h' : 'g'));
   if (!family.node(focus)) focus = family.root.id; if (!family.get(sel)) sel = ''; folded = new Set([...folded].filter(id => family.node(id)));
   if (drawn) { draw(); if (theme === 'olive') fit(); } else await setTheme('olive');
   showProfile(true);

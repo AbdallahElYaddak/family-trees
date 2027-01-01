@@ -3,9 +3,9 @@
   "family": "التجريبي",
   "root": 1,
   "people": [
-    {"id": 1, "name": "سالم", "gender": "m", "born": "1900", "died": "1975", "place": "قرية النموذج", "work": "نجار", "bio": "شخصية غير حقيقية، كُتبت لتجربة الموقع.\nانتقل إلى المدينة شابًا وفتح فيها ورشة نجارة، وتزوج مرتين.", "photos": [{"src": "img/sample/man.svg", "caption": "صورة توضيحية"}, {"src": "img/sample/house.svg", "caption": "البيت القديم"}, {"src": "img/sample/field.svg", "caption": "الحقل خلف البيت"}]},
+    {"id": 1, "name": "سالم", "gender": "m", "born": "1900", "bornHijri": "1317", "died": "1975", "place": "قرية النموذج", "work": "نجار", "bio": "شخصية غير حقيقية، كُتبت لتجربة الموقع.\nانتقل إلى المدينة شابًا وفتح فيها ورشة نجارة، وتزوج مرتين.", "photos": [{"src": "img/sample/man.svg", "caption": "صورة توضيحية"}, {"src": "img/sample/house.svg", "caption": "البيت القديم"}, {"src": "img/sample/field.svg", "caption": "الحقل خلف البيت"}]},
     {"id": 2, "name": "ليلى", "gender": "f", "surname": "المثال", "born": "1906", "died": "1948"},
-    {"id": 3, "name": "مريم", "gender": "f", "surname": "النموذج", "born": "1918", "died": "1990"},
+    {"id": 3, "name": "مريم", "gender": "f", "surname": "النموذج", "bornHijri": "1336", "died": "1990"},
     {"id": 4, "name": "عمر", "gender": "m", "father": 1, "mother": 2, "born": "1926", "died": "1999"},
     {"id": 5, "name": "هدى", "gender": "f", "father": 1, "mother": 2, "born": "1929", "died": "2004", "place": "مدينة المثال", "work": "معلمة", "bio": "شخصية غير حقيقية. درّست في مدرسة البلدة ثلاثين عامًا.", "photos": [{"src": "img/sample/woman.svg", "caption": "صورة توضيحية"}]},
     {"id": 6, "name": "خالد", "gender": "m", "father": 1, "mother": 2, "born": "1932", "died": "2010"},

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { editOp, splitYear, joinYear } from '../site/js/editor.js';
+import { editOp } from '../site/js/editor.js';
+import { convert, dateIn } from '../site/js/dates.js';
 import { claims, goodTree } from '../site/js/session.js';
 import { CLIENT_ID } from '../site/js/config.js';
 import { t, years } from '../site/js/text.js';
@@ -15,11 +16,25 @@ test('an edit holds only what changed, and the value it replaces', () => {
 test('years are counted in words as Arabic does', () => {
   assert.deepEqual([1, 2, 3, 10, 12, 60, 103, 120].map(years), ['سنة', 'سنتين', '3 سنوات', '10 سنوات', '12 سنة', '60 سنة', '103 سنوات', '120 سنة']);
 });
-test('a year and its calendar come apart and go back together unchanged', () => {
-  const both = s => { const y = splitYear(s); return [y.text, y.calendar, joinYear(y.text, y.calendar)]; };
-  assert.deepEqual(both('1951'), ['1951', 'م', '1951']); assert.deepEqual(both('1370 هـ'), ['1370', 'هـ', '1370 هـ']); assert.deepEqual(both('نحو ١٣٧٠ هـ'), ['نحو ١٣٧٠', 'هـ', 'نحو ١٣٧٠ هـ']);
-  for (const s of ['', '53 ق.هـ', '1370 هـ / 1951 م', '12 محرم 1370 هـ', 'غير معروف', '1951 م']) assert.equal(both(s)[2], s);
-  assert.equal(splitYear('53 ق.هـ').calendar, 'هـ'); assert.equal(splitYear('1370 هـ / 1951 م').calendar, 'م'); assert.equal(joinYear('1370', 'هـ'), '1370 هـ'); assert.equal(joinYear('', 'هـ'), '');
+test('a date is worked out in the other calendar', () => {
+  const both = { 1951: '1370/1371', 1943: '1361–1363', '١٩٥١': '1370/1371', '12/3/1951': '4/6/1370', '1951-03-12': '4/6/1370', '12 مارس 1951': '4/6/1370', '31/2/1951': '1370/1371', '1950 أو 1951': '1369–1371', 'نحو 1900': 'نحو 1317/1318' };
+  for (const [g, h] of Object.entries(both)) assert.equal(convert(g, 'g'), h, g);
+  const back = { 1370: '1950/1951', 11: '632/633', '4/6/1370': '12/3/1951', '٤ جمادى الآخرة ١٣٧٠': '12/3/1951', '1/1/1370': '13/10/1950', '30/12/1370': '2/10/1951', '31/1/1370': '1950/1951', 'نحو 1370': 'نحو 1950/1951' };
+  for (const [h, g] of Object.entries(back)) assert.equal(convert(h, 'h'), g, h);
+  for (const s of ['', 'غير معروف', '12/3', '12 مارس', '500', '1370 هـ', undefined]) assert.equal(convert(s, 'g'), '');
+});
+test('every day of two centuries goes to the other calendar and back', () => {
+  for (let d = Date.UTC(1860, 0, 1); d < Date.UTC(2060, 0, 1); d += 864e5 * 13) { const x = new Date(d), g = `${x.getUTCDate()}/${x.getUTCMonth() + 1}/${x.getUTCFullYear()}`; assert.equal(convert(convert(g, 'g'), 'h'), g); }
+});
+test('the switch shows what was typed when it can, and the original beside what it worked out', () => {
+  const see = (c, born, bornHijri) => { const r = dateIn(c, { born, bornHijri }, 'born'); return r && [r.text, r.original]; };
+  assert.deepEqual(see('g', '1951'), ['1951 م', '']); assert.deepEqual(see('h', '1951'), ['1370/1371 هـ', '1951 م']); assert.deepEqual(see('g', '', '1370'), ['1950/1951 م', '1370 هـ']); assert.deepEqual(see('h', '', '1370'), ['1370 هـ', '']);
+  assert.deepEqual(see('g', '1951', '1370'), ['1951 م', '']); assert.deepEqual(see('h', '1951', '1370'), ['1370 هـ', '']); assert.deepEqual(see('h', 'غير معروف'), ['غير معروف', '']); assert.deepEqual(see('h', 1951), ['1370/1371 هـ', '1951 م']); assert.equal(see('h'), null);
+});
+test('no word is given twice: the second would quietly replace the first', () => {
+  const ours = readFileSync(new URL('../site/js/text.js', import.meta.url), 'utf8').split('/* Why something')[0].split('ar: {')[1].replace(/'(?:[^'])*'|`[^`]*`/g, '""'), seen = new Set(), twice = []; let depth = 0;
+  for (const m of ours.matchAll(/[{}]|([a-zA-Z]+):/g)) { if (m[0] === '{') depth++; else if (m[0] === '}') depth--; else if (!depth) { if (seen.has(m[1])) twice.push(m[1]); seen.add(m[1]); } }
+  assert.ok(seen.size > 100); assert.deepEqual(twice, []);
 });
 test('a sign-in says who it is for; rubbish says nothing', () => { assert.equal(claims(signIn('سالم@example.test')).email, 'سالم@example.test'); assert.deepEqual(claims('x'), {}); });
 test('a link\'s code is only letters, digits, - and _', () => { assert.ok(goodTree('AKfycb_x-1234')); for (const bad of ['', 'short', 'a/../../evil-site', 'https://evil.test/']) assert.ok(!goodTree(bad)); });

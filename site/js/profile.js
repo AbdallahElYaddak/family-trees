@@ -1,6 +1,7 @@
 // One person's page: who they are, their relatives as links, and their pictures.
 import { t } from './text.js';
 import { el } from './dom.js';
+import { dateIn } from './dates.js';
 
 /** Only pictures from the web over https, from this site, or held in the data itself. */
 export function safePicture(src) {
@@ -15,8 +16,9 @@ export function fullName(family, p) {
   return `${name} ${last.surname || (family.fathers(p.id, 99).pop() === family.root ? family.family : '')}`.trim();
 }
 
-/** Fills the box. open(id) goes to another person; show(id) goes to their place in the tree. actions: more buttons; marriageActions(m): those of one marriage. */
-export function fillProfile(box, family, p, { open, show, enlarge, actions = [], marriageActions = () => [] }) {
+/** Fills the box. open(id) goes to another person; show(id) goes to their place in the tree. actions: more buttons; marriageActions(m): those of one marriage.
+ *  calendar: 'g' or 'h', the one dates are shown in; calendarSwitch(): the buttons that change it. */
+export function fillProfile(box, family, p, { open, show, enlarge, actions = [], marriageActions = () => [], calendar = 'g', calendarSwitch }) {
   box.textContent = '';
   const link = x => { const b = el('button', 'who', x.name + (x.surname ? ' ' + x.surname : '')); b.type = 'button'; b.onclick = () => open(x.id); return b; };
   const links = list => { const d = el('div', 'whos'); d.append(...list.map(link)); return d; };
@@ -33,8 +35,12 @@ export function fillProfile(box, family, p, { open, show, enlarge, actions = [],
   if (family.node(p.id)) { const b = el('button', 'main', t.showInTree); b.type = 'button'; b.onclick = () => show(p.id); row.append(b); }
   row.append(...actions); if (row.children.length) box.append(row);
 
-  const facts = el('dl');
-  for (const k of ['born', 'died', 'place', 'work']) if (p[k]) facts.append(el('dt', '', t[k]), el('dd', '', String(p[k])));
+  const facts = el('dl'), families = family.families(p.id), dates = { born: dateIn(calendar, p, 'born'), died: dateIn(calendar, p, 'died') };
+  const weddings = families.map(m => [dateIn(calendar, m, 'from'), dateIn(calendar, m, 'to')].filter(Boolean));
+  const typed = list => { const o = list.map(x => x.original).filter(Boolean); return o.length ? [el('small', 'quiet original', t.original(o.join(' – ')))] : []; };
+  if (calendarSwitch && (dates.born || dates.died || weddings.some(w => w.length))) box.append(calendarSwitch());
+  for (const k of ['born', 'died']) if (dates[k]) { const dd = el('dd', '', dates[k].text); dd.append(...typed([dates[k]])); facts.append(el('dt', '', t[k]), dd); }
+  for (const k of ['place', 'work']) if (p[k]) facts.append(el('dt', '', t[k]), el('dd', '', String(p[k])));
   facts.append(el('dt', '', t.number), el('dd', '', p.id)); box.append(facts);
 
   if (p.bio) section(t.about, el('p', 'bio', p.bio));
@@ -44,9 +50,9 @@ export function fillProfile(box, family, p, { open, show, enlarge, actions = [],
     for (const [k, x] of [['father', father], ['mother', mother]]) if (x) { const dd = el('dd'); dd.append(link(x)); d.append(el('dt', '', t[k]), dd); }
     section(t.parents, d);
   }
-  for (const m of family.families(p.id)) {
-    const years = [m.from, m.to].filter(Boolean).join(' – '), d = el('div');
-    if (m.spouse) { const s = el('p'); s.append(link(m.spouse)); if (years) s.append(` ${t.married}: ${years}`); d.append(s); }
+  for (const [n, m] of families.entries()) {
+    const years = weddings[n].map(x => x.text).join(' – '), d = el('div');
+    if (m.spouse) { const s = el('p'); s.append(link(m.spouse)); if (years) s.append(` ${t.married}: ${years}`, ...typed(weddings[n])); d.append(s); }
     if (m.note) d.append(el('p', '', m.note));
     if (m.children.length) d.append(...(m.spouse ? [el('h4', '', t.children)] : []), links(m.children)); else d.append(el('p', 'quiet', t.noChildren));
     const more = m.spouse ? marriageActions(m) : []; if (more.length) { const a = el('div', 'acts'); a.append(...more); d.append(a); }

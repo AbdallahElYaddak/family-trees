@@ -48,10 +48,17 @@ node scripts/mutate-sheet.js  takes each check out of the sheet's script and see
 
 ## Years
 
+Each date has two columns, one for each calendar: `born` and `bornHijri`, and so on. Both hold
+only what someone typed. The site works out the other calendar when it is needed
+(`site/js/dates.js`), so switching between م and هـ never changes a date. A year alone covers two
+years of the other calendar; a whole date is converted with the Umm al-Qura calendar and may be a
+day off. `calendar` in the Settings tab is the one people see first; each person's own choice is
+kept on their device.
+
 Dates are free text. When a year can be read from them, the script refuses what cannot be:
 dying before birth, marrying before birth or after death, a marriage ending before it began,
 a child born no later than a parent, after the mother's death, or more than a year after the
-father's, and years that have not come. It also refuses the unlikely. Each
+father's, years that have not come, and two calendars that do not agree. It also refuses the unlikely. Each
 limit is a row in the Settings tab; an empty one is switched off:
 
 | Row | Usual limit |
@@ -61,9 +68,7 @@ limit is a row in the Settings tab; an empty one is switched off:
 | `minParentAge` | A parent at 12 or older |
 | `maxMotherAge` | A mother at 60 or younger |
 
-The form has a
-list beside each year for its calendar; a Hijri year is kept with `هـ` after it. A mistake
-already in the sheet does not stop other changes. Historical figures are in the site's own
+A mistake already in the sheet does not stop other changes. Historical figures are in the site's own
 files and are not held to the unlikely limits.
 
 ## How a family is drawn

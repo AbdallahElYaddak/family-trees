@@ -118,16 +118,38 @@ test('impossible years are refused between parents, children and marriages', () 
   assert.equal(error(m({ from: '1930', to: '1929' })), 'marriage_ends_first'); assert.equal(error(m({ to: '1945' })), 'married_after_died'); assert.equal(error(m({ from: '2999' })), 'year_in_future'); ok(m({ from: '1924', to: '1940' }));
   assert.equal(error(w.call(M, 'suggest', edit(5, { died: '1900' }, {}))), 'died_before_born');
 });
-test('years are read as people write them, and only what is certain is refused', () => {
-  const w = make({ code }), y = s => { const r = w.ctx.years_(s); return r && [...r]; };
-  assert.deepEqual(y('1951'), [1951, 1951]); assert.deepEqual(y('١٩٥١'), [1951, 1951]); assert.deepEqual(y('12/3/1951'), [1951, 1951]); assert.deepEqual(y('12 مارس 1951 م'), [1951, 1951]); assert.deepEqual(y('1950 أو 1952'), [1950, 1952]);
-  assert.deepEqual(y('1370 هـ'), [1950, 1952]); assert.deepEqual(y('53 ق.هـ'), [569, 571]); assert.deepEqual(y('11هـ'), [631, 633]); assert.deepEqual(y('نحو 1900'), [1890, 1910]); for (const s of ['', 'غير معروف', '12/3', '12345']) assert.equal(y(s), null);
-  ok(w.call(A, 'change', edit(1, { born: '1370 هـ', died: '1951' }, {}))); ok(w.call(A, 'change', edit(1, { born: 'نحو 1955' }, { born: '1370 هـ' })));
+test('years are read as people write them, in either calendar', () => {
+  const w = make({ code }), y = (s, hijri) => { const r = w.ctx.years_(s, hijri); return r && [...r]; };
+  assert.deepEqual(y('1951'), [1951, 1951]); assert.deepEqual(y('١٩٥١'), [1951, 1951]); assert.deepEqual(y('12/3/1951'), [1951, 1951]); assert.deepEqual(y('12 مارس 1951'), [1951, 1951]); assert.deepEqual(y('1950 أو 1952'), [1950, 1952]); assert.deepEqual(y('نحو 1900'), [1890, 1910]);
+  assert.deepEqual(y('1370', true), [1950, 1951]); assert.deepEqual(y('١/١/١٣٧٠', true), [1950, 1951]); assert.deepEqual(y('11', true), [632, 633]); assert.deepEqual(y('1370 هـ'), [1950, 1951]); assert.deepEqual(y('1951 م', true), [1951, 1951]); assert.deepEqual(y('53 ق.هـ', true), [571, 572]);
+  for (const s of ['', 'غير معروف', '12/3', '12 مارس', '12345']) assert.equal(y(s), null);
+});
+test('a Hijri year has its own column, counts in every check, and must agree with the other one', () => {
+  const w = world(), set = (id, c, b = {}) => w.call(A, 'change', edit(id, c, b));
+  ok(set(5, { bornHijri: '1370 هـ' })); assert.deepEqual([person(w, 5).born, person(w, 5).bornHijri], ['', '1370']); assert.equal(error(set(5, { died: '1949' })), 'died_before_born'); assert.equal(error(set(5, { born: '1949' })), 'calendars_differ'); assert.equal(error(set(5, { born: '1952' })), 'calendars_differ');
+  ok(set(5, { born: '1951 م' })); assert.equal(person(w, 5).born, '1951'); assert.equal(error(set(5, { diedHijri: '1369' })), 'died_before_born');
+  assert.equal(error(set(5, { born: '1370 هـ' }, { born: '1951' })), 'wrong_calendar'); assert.equal(error(set(5, { bornHijri: '1951م' }, { bornHijri: '1370' })), 'wrong_calendar'); ok(set(5, { work: 'x 5 م' }));
+  const m = changes => w.call(A, 'change', { op: { kind: 'marriage', marriage: '1', changes } }); assert.equal(error(m({ from: '1924', fromHijri: '1350' })), 'calendars_differ'); assert.equal(error(m({ to: '1940', toHijri: '1350' })), 'calendars_differ'); ok(m({ fromHijri: '1342', toHijri: '1359' })); assert.equal(w.rows('Marriages')[0].toHijri, '1359');
+  ok(w.call(A, 'change', add('spouse', 5, { name: 'ريم', gender: 'f', bornHijri: '1375' }, { fromHijri: '1395 هـ' }))); assert.equal(w.rows('Marriages')[1].fromHijri, '1395'); assert.equal(error(w.call(A, 'change', add('spouse', 5, { name: 'ريم', gender: 'f' }, { from: '1395 هـ' }))), 'wrong_calendar');
+  ok(w.call(M, 'suggest', add('spouse', 5, { name: 'منى', gender: 'f' }, { fromHijri: '1400' }))); ok(w.call(A, 'decide', { suggestion: '1', approve: true })); assert.equal(w.rows('Marriages')[2].fromHijri, '1400');
+  ok(w.call(A, 'change', { op: { kind: 'marriage', husband: '5', wife: '4', changes: { toHijri: '1420' } } })); assert.equal(w.rows('Marriages')[3].toHijri, '1420');
+});
+test('a date whose calendar was written by hand in the sheet can still be corrected', () => {
+  const w = world(), d = w.tabs.get('People').d; d.find(r => r[0] === '5')[d[0].indexOf('born')] = '1370 هـ'; ok(w.call(M, 'suggest', edit(5, { born: '1951' }, { born: '1370 هـ' }))); ok(w.call(A, 'decide', { suggestion: '1', approve: true, now: { born: '1370 هـ' } })); assert.equal(person(w, 5).born, '1951');
+});
+test('moved, renamed or missing columns stop everything, and nothing is written', () => {
+  for (const spoil of [d => d.forEach(r => r.splice(7, 1)), d => { d[0][1] = 'الاسم'; }, d => d.forEach(r => r.unshift(''))]) {
+    const w = world(), d = w.tabs.get('People').d; spoil(d); const was = JSON.stringify(d), r = w.call(A, 'change', edit(5, { name: 'يونس' }, { name: 'أحمد' })); assert.deepEqual([r.error, r.limit], ['wrong_columns', 'People']); assert.equal(w.call(A, 'tree').error, 'wrong_columns'); assert.equal(JSON.stringify(d), was);
+  }
+  const w = world(); w.tabs.get('People').d[0].push('ملاحظاتي'); ok(w.call(A, 'tree')); // a column of the admin's own, after ours, is fine
+});
+test('the calendar people see first is a setting', () => {
+  const w = world(); assert.equal(ok(w.call(A, 'tree')).calendar, 'g'); w.set('calendar', 'هـ'); assert.equal(ok(w.call(A, 'tree')).calendar, 'h'); w.set('calendar', ''); assert.equal(ok(w.call(A, 'tree')).calendar, 'g');
 });
 test('unlikely years are refused: a life over 120, a marriage before 10, a parent under 12, a mother over 60', () => {
   const w = world(), set = (id, c) => w.call(A, 'change', edit(id, c, {})), wife = (born, from) => w.call(A, 'change', add('spouse', 4, { name: 'كرم', gender: 'm', born }, { from }));
   assert.equal(error(set(5, { born: '1800', died: '1921' })), 'lived_too_long'); ok(set(5, { born: '1920' })); assert.equal(error(set(3, { born: '1700' })), 'lived_too_long');
-  assert.equal(error(wife('1370', '1949')), 'lived_too_long'); assert.equal(error(wife('1940', '1949')), 'married_too_young'); ok(wife('1370 هـ', '1961'));
+  assert.equal(error(wife('1370', '1949')), 'lived_too_long'); assert.equal(error(wife('1940', '1949')), 'married_too_young'); ok(w.call(A, 'change', add('spouse', 4, { name: 'كرم', gender: 'm', bornHijri: '1370' }, { from: '1961' })));
   assert.equal(error(set(3, { born: '1909' })), 'parent_too_young'); ok(set(3, { born: '1908' })); assert.equal(error(set(2, { born: '1847' })), 'mother_too_old'); ok(set(2, { born: '1848' })); ok(set(1, { born: '1840' }));
 });
 test('the limits are the Settings tab\'s: changed, switched off, missing or nonsense', () => {
@@ -138,8 +160,8 @@ test('the limits are the Settings tab\'s: changed, switched off, missing or nons
   w.set('maxMotherAge', '50'); assert.equal(set(2, { born: '1849' }).limit, 50); rows().splice(rows().findIndex(x => x[0] === 'maxMotherAge'), 1); ok(set(2, { born: '1849' })); assert.equal(w.call(A, 'change', edit(2, { born: '1839' }, { born: '1849' })).limit, 60);
   w.set('minMarriageAge', '18'); assert.equal(w.call(A, 'change', { op: { kind: 'marriage', marriage: '1', changes: { from: '1866' } } }).limit, 18);
 });
-test('a sheet made before the limits still works, with the usual ones', () => {
-  const w = world(), d = w.tabs.get('Settings').d; d.splice(6); d.forEach(r => r.splice(2)); assert.equal(d.length, 6);
+test('a sheet whose limits were deleted still works, with the usual ones', () => {
+  const w = world(), d = w.tabs.get('Settings').d; d.splice(7); assert.equal(d.length, 7);
   assert.equal(w.call(A, 'change', edit(5, { born: '1800', died: '1921' }, {})).limit, 120); ok(w.call(A, 'change', edit(5, { born: '1920' }, {}))); ok(w.call(A, 'change', add('parent', 1, { name: 'حسن', gender: 'm' })));
 });
 test('a new first ancestor keeps the notes in the Settings tab, and can be undone', () => {
