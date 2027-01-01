@@ -145,6 +145,12 @@ test('setup makes a tree the site can draw, and never touches a used sheet', () 
   const w = make({ code }), t = ok(w.call(A, 'tree')); assert.equal(createFamily(t).root.name, 'سالم'); assert.equal(t.title, 'شجرة عائلة التجريبي'); assert.match(w.said.at(-1), /#tree=REHEARSAL_TREE-1$/);
   const before = JSON.stringify([...w.tabs.values()].map(s => s.d)); w.answers.push('x', 'y'); w.ctx.setup(); assert.equal(JSON.stringify([...w.tabs.values()].map(s => s.d)), before);
 });
+test('the start page begins with making a copy, can be renewed, and never covers anything else', () => {
+  const w = make({ code, setup: false }), first = () => [...w.tabs.values()][0]; w.ctx.makeStartPage(); const page = first().d.map(r => r[0]);
+  assert.match(page[1], /^١\. .*Make a copy/); assert.match(page[2], /^٢\. .*«١\. تجهيز الشجرة»/); page.slice(1, 10).forEach((l, i) => assert.ok(l.startsWith('١٢٣٤٥٦٧٨٩'[i] + '. '), l));
+  first().d.push(['old line']); w.ctx.makeStartPage(); assert.deepEqual(first().d.map(r => r[0]), page);
+  const other = make({ code, setup: false }); [...other.tabs.values()][0].d.push(['mine']); assert.throws(() => other.ctx.makeStartPage(), /not empty/); assert.deepEqual([...other.tabs.values()][0].d, [['mine']]);
+});
 test('a wrong address is not accepted', () => { const w = make({ code }); w.answers.push('https://evil.test/macros/s/x/exec'); w.ctx.connect(); assert.match(w.rows('Settings').find(s => s.key === 'address').value, /REHEARSAL/); });
 test('errors say nothing about the inside, and the lock is released', () => {
   const w = world(); assert.deepEqual(w.post('not json'), { ok: false, error: 'failed' }); assert.equal(w.log.length, 1); assert.equal(error(w.call(A, 'constructor')), 'unknown_action');

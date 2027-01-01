@@ -481,20 +481,22 @@ function showLink() {
   tell_(id ? 'رابط شجرتك، أرسله لمن تدعوهم من شاشة «الأعضاء» في الموقع:\n\n' + SITE + '#tree=' + id : 'اربط الموقع أولًا من «٢. ربط الموقع».');
 }
 
-/** Run once by the site's owner, in the template sheet only: writes the page that tells an admin what to do. */
+/** Run by the site's owner, in the template sheet only: writes the page that tells an admin what to do. Run again, it renews that page. */
 function makeStartPage() {
   var book = SpreadsheetApp.getActiveSpreadsheet(), s = book.getSheets()[0];
-  if (s.getLastRow() > 0) throw new Error('The first tab is not empty. Nothing was changed.');
+  if (s.getName() === 'ابدأ هنا') s.clear();
+  else if (s.getLastRow() > 0) throw new Error('The first tab is not empty. Nothing was changed.');
   s.setName('ابدأ هنا').setRightToLeft(true); s.setColumnWidth(1, 760);
   var lines = ['شجرة العائلة: خطوات البدء',
-    '١. من قائمة «شجرة العائلة» أعلى الصفحة (تظهر بعد ثوانٍ من فتح الورقة) اختر «١. تجهيز الشجرة».',
-    '٢. سيطلب منك Google الإذن للبرنامج، وقد ينبهك إلى أنه غير موثق لأنه نسختك الخاصة. وافق، ثم اختر الأمر نفسه مرة ثانية إن لم يبدأ.',
-    '٣. من قائمة Extensions (الإضافات) افتح Apps Script.',
-    '٤. اضغط Deploy ثم New deployment، واختر النوع Web app.',
-    '٥. اجعل Execute as على Me، واجعل Who has access على Anyone، ثم اضغط Deploy. تبقى الورقة خاصة بك، والبرنامج لا يعطي البيانات إلا لمن تدعوهم.',
-    '٦. انسخ عنوان Web app الذي ينتهي بـ /exec.',
-    '٧. ارجع إلى هذه الورقة، واختر من القائمة «٢. ربط الموقع»، والصق العنوان.',
-    '٨. افتح الرابط الذي يظهر لك، وادخل بحسابك نفسه، ثم ادع أقاربك من شاشة «الأعضاء».',
+    '١. من قائمة File (ملف) اختر Make a copy (إنشاء نسخة)، وسمِّ النسخة باسم عائلتك. أكمل الخطوات التالية في نسختك أنت، لا في هذا النموذج.',
+    '٢. من قائمة «شجرة العائلة» أعلى الصفحة (تظهر بعد ثوانٍ من فتح الورقة) اختر «١. تجهيز الشجرة».',
+    '٣. سيطلب منك Google الإذن للبرنامج، وقد ينبهك إلى أنه غير موثق لأنه نسختك الخاصة. وافق، ثم اختر الأمر نفسه مرة ثانية إن لم يبدأ.',
+    '٤. من قائمة Extensions (الإضافات) افتح Apps Script.',
+    '٥. اضغط Deploy ثم New deployment، واختر النوع Web app.',
+    '٦. اجعل Execute as على Me، واجعل Who has access على Anyone، ثم اضغط Deploy. تبقى الورقة خاصة بك، والبرنامج لا يعطي البيانات إلا لمن تدعوهم.',
+    '٧. انسخ عنوان Web app الذي ينتهي بـ /exec.',
+    '٨. ارجع إلى هذه الورقة، واختر من القائمة «٢. ربط الموقع»، والصق العنوان.',
+    '٩. افتح الرابط الذي يظهر لك، وادخل بحسابك نفسه، ثم ادع أقاربك من شاشة «الأعضاء».',
     'لا تشارك هذه الورقة مع أحد: الأقارب يستخدمون الموقع فقط.'];
   s.getRange(1, 1, lines.length, 1).setValues(lines.map(function (l) { return [l]; })).setWrap(true).setFontSize(13);
   s.getRange(1, 1, 1, 1).setFontSize(18).setFontWeight('bold');
