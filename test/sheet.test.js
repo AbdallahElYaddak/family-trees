@@ -1,0 +1,152 @@
+// The sheet's script, run against the stand-in for Google.
+// CODE_FILE=<path> tests another copy of the script; scripts/mutate-sheet.js uses it.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { world as make, signIn, codeFor, CODE } from './fake-google.js';
+import { createFamily } from '../site/js/model.js';
+
+const code = process.env.CODE_FILE ? readFileSync(process.env.CODE_FILE, 'utf8') : CODE;
+const A = signIn('Admin@Example.test'), M = signIn('member@example.test'), S = signIn('stranger@example.test');
+/* 1 سالم and 2 ليلى (married) have 3 عمر and 4 هدى; 5 أحمد is عمر's son. */
+function world() {
+  const w = make({ code });
+  for (const p of [{ id: 2, name: 'ليلى', gender: 'f' }, { id: 3, name: 'عمر', gender: 'm', father: 1, mother: 2 }, { id: 4, name: 'هدى', gender: 'f', father: 1, mother: 2 }, { id: 5, name: 'أحمد', gender: 'm', father: 3 }]) w.add('People', p);
+  w.add('Marriages', { id: 1, husband: 1, wife: 2 }); w.add('Members', { email: 'Member@example.test ', role: 'member' });
+  return w;
+}
+const person = (w, id) => w.rows('People').find(p => p.id === String(id));
+const edit = (person, changes, before) => ({ op: { kind: 'edit', person, changes, before } });
+const add = (relation, of, changes, more) => ({ op: { kind: 'add', relation, of, changes, ...more } });
+const error = r => { assert.equal(r.ok, false); return r.error; };
+const ok = r => { assert.equal(r.ok, true, r.error); return r.data; };
+const ALL = ['tree', 'suggest', 'change', 'suggestions', 'decide', 'members', 'member', 'history', 'undo'];
+const ADMIN = ALL.slice(2);
+
+/* ---------- who gets in ---------- */
+test('nobody and strangers get nothing from a private tree', () => {
+  const w = world();
+  for (const who of [undefined, '', S]) for (const a of ALL) assert.deepEqual(w.call(who, a, edit(5, { name: 'x' }, { name: 'أحمد' })), { ok: false, error: 'not_allowed' });
+});
+test('a member reads and suggests, and nothing else', () => {
+  const w = world(); ok(w.call(M, 'tree')); ok(w.call(M, 'suggest', edit(5, { name: 'يونس' }, { name: 'أحمد' })));
+  for (const a of ADMIN) assert.equal(error(w.call(M, a, { suggestion: '1', approve: true, email: 'member@example.test', role: 'admin', change: '1' })), 'not_allowed');
+  assert.equal(person(w, 5).name, 'أحمد');
+});
+test('a public tree can be read, and only read, by anyone', () => {
+  const w = world(); w.set('public', 'yes'); assert.equal(ok(w.call(undefined, 'tree')).people.length, 5);
+  for (const a of ALL.slice(1)) assert.equal(error(w.call(S, a, edit(5, { name: 'x' }, { name: 'أحمد' }))), 'not_allowed');
+});
+test('a removed member is out at once, and an unknown role is no role', () => {
+  const w = world(); ok(w.call(A, 'member', { email: 'MEMBER@example.test', role: '' })); assert.equal(error(w.call(M, 'tree')), 'not_allowed');
+  w.add('Members', { email: 'stranger@example.test', role: 'guest' }); assert.equal(error(w.call(S, 'tree')), 'not_allowed');
+});
+test('only a sign-in that Google signed is accepted', () => {
+  const w = world(), t = token => error(w.call(token, 'tree')), email = 'admin@example.test';
+  assert.equal(t(signIn(email, {}, { forged: true })), 'bad_sign_in');
+  const [h, , s] = M.split('.'); assert.equal(t([h, A.split('.')[1], s].join('.')), 'bad_sign_in');
+  for (const bad of ['x', 'a.b.c', `${h}.${A.split('.')[1]}.`, 'x'.repeat(6000)]) assert.equal(t(bad), 'bad_sign_in');
+  assert.equal(t(signIn(email, {}, { head: { alg: 'none' } })), 'bad_sign_in'); assert.equal(t(signIn(email, {}, { head: { kid: 'other' } })), 'bad_sign_in');
+});
+test('a sign-in must be current, proven, and made for this site and this tree', () => {
+  const w = world(), t = more => error(w.call(signIn('admin@example.test', more), 'tree'));
+  assert.equal(t({ nonce: codeFor('ANOTHER') }), 'sign_in_for_another_tree'); assert.equal(t({ nonce: undefined }), 'sign_in_for_another_tree');
+  assert.equal(t({ aud: 'other' }), 'bad_sign_in'); assert.equal(t({ iss: 'https://evil.test' }), 'bad_sign_in');
+  assert.equal(t({ email_verified: false }), 'bad_sign_in'); assert.equal(t({ exp: 1000 }), 'sign_in_expired');
+});
+test('made-up key names do not make the script ask Google again and again', () => {
+  const w = world(); for (let i = 0; i < 5; i++) w.call(signIn('a@b.test', {}, { head: { kid: 'x' + i } }), 'tree'); assert.equal(w.fetches(), 1);
+});
+test('nobody can sign in before the sheet is connected', () => { const w = world(); w.set('address', ''); assert.equal(error(w.call(A, 'tree')), 'not_set_up'); });
+
+/* ---------- changing ---------- */
+test('an admin edits a person', () => { const w = world(); const r = ok(w.call(A, 'change', edit(5, { name: 'يونس', born: '1950' }, { name: 'أحمد' }))); assert.equal(person(w, 5).name, 'يونس'); assert.equal(r.tree.people.find(p => p.id === '5').born, '1950'); });
+test('an edit of something changed meanwhile is refused', () => { const w = world(); assert.equal(error(w.call(A, 'change', edit(5, { name: 'يونس' }, { name: 'قديم' }))), 'changed_meanwhile'); assert.equal(person(w, 5).name, 'أحمد'); });
+test('a child is added under both parents', () => { const w = world(); ok(w.call(A, 'change', add('child', 1, { name: 'خالد', gender: 'm' }, { other: 2 }))); const p = person(w, 6); assert.deepEqual([p.father, p.mother], ['1', '2']); });
+test('a mother\'s child is hers', () => { const w = world(); ok(w.call(A, 'change', add('child', 4, { name: 'ندى', gender: 'f' }))); assert.deepEqual([person(w, 6).father, person(w, 6).mother], ['', '4']); });
+test('a wife, a husband and an existing person can be married once', () => {
+  const w = world(); ok(w.call(A, 'change', add('spouse', 3, { name: 'زينب', gender: 'f' }, { from: '1950' }))); ok(w.call(A, 'change', add('spouse', 4, undefined, { existing: 5 })));
+  assert.deepEqual(w.rows('Marriages').slice(1).map(m => [m.husband, m.wife, m.from]), [['3', '6', '1950'], ['5', '4', '']]);
+  assert.equal(error(w.call(A, 'change', add('spouse', 4, undefined, { existing: 5 }))), 'already_married'); assert.equal(error(w.call(A, 'change', add('spouse', 3, { name: 'x', gender: 'm' }))), 'bad_marriage');
+});
+test('a marriage is corrected, recorded when known only from children, and removed when it has none', () => {
+  const w = world(), c = op => w.call(A, 'change', { op }), m = id => w.rows('Marriages').find(x => x.id === String(id));
+  ok(c({ kind: 'marriage', marriage: '1', changes: { from: '=1', to: '1948', husband: '5' }, before: {} })); assert.deepEqual([m(1).husband, m(1).from, m(1).to], ['1', '=1', '1948']);
+  assert.equal(error(c({ kind: 'marriage', marriage: '1', changes: { to: '1950' }, before: { to: '1940' } })), 'changed_meanwhile'); assert.equal(error(c({ kind: 'marriage', marriage: '1', changes: { to: '1948' } })), 'nothing_to_change');
+  assert.equal(error(c({ kind: 'unmarry', marriage: '1' })), 'marriage_has_children'); assert.equal(error(c({ kind: 'unmarry', marriage: '9' })), 'no_such_marriage'); assert.equal(error(c({ kind: 'marriage', marriage: '9', changes: { to: 'x' } })), 'no_such_marriage');
+  w.add('People', { id: 6, name: 'ريم', gender: 'f' }); w.add('People', { id: 7, name: 'كرم', gender: 'm', father: 5, mother: 6 });
+  ok(c({ kind: 'marriage', marriage: '', husband: '5', wife: '6', changes: { from: '1970' }, before: {} })); assert.deepEqual([m(2).husband, m(2).wife, m(2).from], ['5', '6', '1970']);
+  assert.equal(error(c({ kind: 'marriage', husband: '5', wife: '6', changes: { from: '1971' } })), 'already_married'); assert.equal(error(c({ kind: 'marriage', husband: '5', wife: '99', changes: { from: '1971' } })), 'no_such_person');
+  ok(c({ kind: 'delete', person: '7' })); ok(c({ kind: 'unmarry', marriage: '2' })); assert.equal(m(2), undefined); assert.equal(person(w, 6).name, 'ريم');
+  ok(w.call(A, 'undo', { change: '4' })); assert.equal(m(2).from, '1970');
+  for (const kind of ['marriage', 'unmarry']) assert.equal(error(w.call(M, 'suggest', { op: { kind, marriage: '1', changes: { to: 'x' } } })), 'not_allowed');
+});
+test('a father above the first ancestor becomes the first ancestor', () => {
+  const w = world(), t = ok(w.call(A, 'change', add('parent', 1, { name: 'حسن', gender: 'm' }))).tree; assert.equal(t.root, '6'); assert.equal(createFamily(t).nodes.size, 5);
+  assert.equal(error(w.call(A, 'change', add('parent', 1, { name: 'x', gender: 'm' }))), 'has_parent');
+});
+test('delete: not with children, not the first ancestor, and the marriage goes too', () => {
+  const w = world(), del = id => w.call(A, 'change', { op: { kind: 'delete', person: id } });
+  assert.equal(error(del(3)), 'has_children'); w.add('People', { id: 9, name: 'زينب', gender: 'f' }); w.add('Marriages', { id: 2, husband: 5, wife: 9 });
+  ok(del(9)); assert.equal(w.rows('Marriages').length, 1); assert.equal(person(w, 9), undefined); assert.equal(person(w, 5).name, 'أحمد');
+  const alone = make({ code }); assert.equal(error(alone.call(A, 'change', { op: { kind: 'delete', person: 1 } })), 'is_root');
+});
+test('what makes no sense is refused, and nothing is written', () => {
+  const w = world(), before = JSON.stringify(w.rows('People')), e = (id, c, b) => error(w.call(A, 'change', edit(id, c, b)));
+  assert.equal(e(1, { father: 5 }, {}), 'parent_loop'); assert.equal(e(2, { mother: 4 }, {}), 'parent_loop'); assert.equal(e(5, { father: 4 }, { father: '3' }), 'no_such_father');
+  assert.equal(e(5, { mother: 1 }, {}), 'no_such_mother'); assert.equal(e(5, { father: 99 }, { father: '3' }), 'no_such_father'); assert.equal(e(5, { name: ' ' }, { name: 'أحمد' }), 'name_needed');
+  assert.equal(e(3, { gender: 'f' }, { gender: 'm' }), 'no_such_father'); assert.equal(e(99, { name: 'x' }), 'no_such_person'); assert.equal(e(5, { id: 7, x: 1 }), 'nothing_to_change');
+  assert.equal(e(5, { name: 'x'.repeat(201) }, { name: 'أحمد' }), 'too_long'); assert.equal(error(w.call(A, 'change', add('child', 1, { name: 'x' }))), 'gender_needed');
+  assert.equal(JSON.stringify(w.rows('People')), before); assert.equal(w.rows('History').length, 0);
+});
+test('a formula stays text everywhere it is written', () => {
+  const w = world(), f = '=IMPORTXML("http://x")'; ok(w.call(A, 'change', edit(5, { name: f, bio: '=1+1' }, { name: 'أحمد' }))); ok(w.call(A, 'change', add('spouse', 5, { name: '=1', gender: 'f' }, { from: '=2' })));
+  assert.equal(person(w, 5).name, f); assert.equal(w.rows('Marriages')[1].from, '=2'); assert.ok(![...w.tabs.values()].some(s => JSON.stringify(s.d).includes('#RAN#')));
+});
+
+/* ---------- suggestions ---------- */
+test('a suggestion waits, shows old and new, and is applied once when approved', () => {
+  const w = world(); ok(w.call(M, 'suggest', edit(5, { name: 'يونس' }, { name: 'أحمد' }))); assert.equal(person(w, 5).name, 'أحمد');
+  const [s] = ok(w.call(A, 'suggestions')); assert.deepEqual([s.by, s.now.name, s.op.changes.name], ['member@example.test', 'أحمد', 'يونس']); assert.equal(ok(w.call(A, 'tree')).waiting, 1);
+  const go = { suggestion: s.id, approve: true, now: s.now }; ok(w.call(A, 'decide', go)); assert.equal(person(w, 5).name, 'يونس'); assert.equal(error(w.call(A, 'decide', go)), 'not_waiting');
+});
+test('a declined suggestion changes nothing', () => { const w = world(); ok(w.call(M, 'suggest', add('child', 5, { name: 'آدم', gender: 'm' }))); ok(w.call(A, 'decide', { suggestion: '1', approve: false })); assert.equal(w.rows('People').length, 5); assert.equal(ok(w.call(A, 'suggestions')).length, 0); });
+test('approving over a newer value is refused, and the suggestion keeps waiting', () => {
+  const w = world(); ok(w.call(M, 'suggest', edit(5, { name: 'يونس' }, { name: 'أحمد' }))); ok(w.call(A, 'change', edit(5, { name: 'أنس' }, { name: 'أحمد' })));
+  assert.equal(error(w.call(A, 'decide', { suggestion: '1', approve: true, now: { name: 'أحمد' } })), 'changed_meanwhile'); assert.equal(ok(w.call(A, 'suggestions'))[0].now.name, 'أنس');
+});
+test('deleting cannot be suggested, nonsense neither, and 50 may wait', () => {
+  const w = world(); assert.equal(error(w.call(M, 'suggest', { op: { kind: 'delete', person: 5 } })), 'not_allowed'); assert.equal(error(w.call(M, 'suggest', edit(1, { father: 5 }, {}))), 'parent_loop');
+  for (let i = 0; i < 50; i++) w.add('Suggestions', { id: i + 1, by: 'member@example.test', op: '{}', status: 'waiting' });
+  assert.equal(error(w.call(M, 'suggest', edit(5, { name: 'x' }, { name: 'أحمد' }))), 'too_many');
+});
+
+/* ---------- members and history ---------- */
+test('an admin invites and changes roles; the last admin stays', () => {
+  const w = world(); ok(w.call(A, 'member', { email: ' Stranger@Example.test', role: 'member' })); ok(w.call(S, 'tree')); assert.equal(error(w.call(A, 'member', { email: 'nonsense', role: 'member' })), 'bad_email');
+  assert.equal(error(w.call(A, 'member', { email: 'admin@example.test', role: 'member' })), 'last_admin'); assert.equal(error(w.call(A, 'member', { email: 'admin@example.test', role: '' })), 'last_admin');
+});
+test('every kind of change can be undone, and the undo too', () => {
+  const w = world(), all = () => JSON.stringify(['People', 'Marriages', 'Members', 'Settings'].map(t => w.rows(t).sort((a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))), start = all(); let n = 0;
+  for (const [a, b] of [['change', edit(5, { name: 'يونس' }, { name: 'أحمد' })], ['change', add('spouse', 5, { name: 'ريم', gender: 'f' })], ['change', add('parent', 1, { name: 'حسن', gender: 'm' })], ['change', { op: { kind: 'delete', person: 5 } }], ['member', { email: 'new@example.test', role: 'member' }]]) {
+    ok(w.call(A, a, b)); const after = all(); assert.notEqual(after, start); ok(w.call(A, 'undo', { change: ++n })); assert.equal(all(), start); assert.equal(error(w.call(A, 'undo', { change: n })), 'not_waiting');
+    ok(w.call(A, 'undo', { change: ++n })); assert.equal(all(), after); ok(w.call(A, 'undo', { change: ++n })); assert.equal(all(), start); n++; // the last undo is a change too
+  }
+});
+test('an undo that would lose newer work is refused', () => {
+  const w = world(); ok(w.call(A, 'change', edit(5, { name: 'يونس' }, { name: 'أحمد' }))); ok(w.call(A, 'change', edit(5, { name: 'أنس' }, { name: 'يونس' }))); assert.equal(error(w.call(A, 'undo', { change: '1' })), 'changed_meanwhile');
+  ok(w.call(A, 'change', add('child', 5, { name: 'آدم', gender: 'm' }))); ok(w.call(A, 'change', add('child', 6, { name: 'كرم', gender: 'm' }))); assert.equal(error(w.call(A, 'undo', { change: '3' })), 'no_such_father');
+});
+test('the history says who, when and the old value', () => { const w = world(); ok(w.call(A, 'change', edit(5, { name: 'يونس' }, { name: 'أحمد' }))); const [h] = ok(w.call(A, 'history')); assert.equal(h.by, 'admin@example.test'); assert.ok(Date.parse(h.when)); assert.equal(h.rows[0].before.name, 'أحمد'); });
+test('the number of someone deleted is not used again', () => { const w = world(); ok(w.call(A, 'change', { op: { kind: 'delete', person: 5 } })); ok(w.call(A, 'change', add('child', 3, { name: 'آدم', gender: 'm' }))); assert.equal(person(w, 5), undefined); assert.equal(person(w, 6).name, 'آدم'); });
+
+/* ---------- the sheet itself ---------- */
+test('setup makes a tree the site can draw, and never touches a used sheet', () => {
+  const w = make({ code }), t = ok(w.call(A, 'tree')); assert.equal(createFamily(t).root.name, 'سالم'); assert.equal(t.title, 'شجرة عائلة التجريبي'); assert.match(w.said.at(-1), /#tree=REHEARSAL_TREE-1$/);
+  const before = JSON.stringify([...w.tabs.values()].map(s => s.d)); w.answers.push('x', 'y'); w.ctx.setup(); assert.equal(JSON.stringify([...w.tabs.values()].map(s => s.d)), before);
+});
+test('a wrong address is not accepted', () => { const w = make({ code }); w.answers.push('https://evil.test/macros/s/x/exec'); w.ctx.connect(); assert.match(w.rows('Settings').find(s => s.key === 'address').value, /REHEARSAL/); });
+test('errors say nothing about the inside, and the lock is released', () => {
+  const w = world(); assert.deepEqual(w.post('not json'), { ok: false, error: 'failed' }); assert.equal(w.log.length, 1); assert.equal(error(w.call(A, 'constructor')), 'unknown_action');
+  w.call(A, 'change', edit(99, { name: 'x' })); assert.equal(w.locks(), 0);
+});

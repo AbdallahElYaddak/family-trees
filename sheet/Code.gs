@@ -1,0 +1,501 @@
+/**
+ * Family Trees: the script inside an admin's private Google Sheet.
+ *
+ * It is deployed as a web app that runs as the admin. The site sends every request to
+ * doPost; each action names the role it needs, and the role is read from the Members tab
+ * every time. The sheet itself is never shared.
+ *
+ * @OnlyCurrentDoc  (asks the admin for this one sheet, not for all their files)
+ */
+
+/** The site's Google client. Public by nature: it says which site a sign-in was made for. */
+var CLIENT_ID = '340659361453-a55plffcoe6ltgh1ve5hl60r4gouv679.apps.googleusercontent.com';
+var SITE = 'https://abdallahelyaddak.github.io/family-trees/';
+
+/* Each tab and its columns. The first column is the row's key, except in Suggestions and History, which only grow. */
+var TABS = {
+  People: ['id', 'name', 'surname', 'gender', 'father', 'mother', 'born', 'died', 'place', 'work', 'bio', 'unsure', 'hint'],
+  Marriages: ['id', 'husband', 'wife', 'from', 'to', 'note'],
+  Members: ['email', 'role'],
+  Settings: ['key', 'value'],
+  Suggestions: ['id', 'when', 'by', 'op', 'status', 'decidedBy', 'decidedAt'],
+  History: ['change', 'when', 'by', 'what', 'tab', 'key', 'before', 'after', 'undone']
+};
+var KEPT = ['People', 'Marriages', 'Members', 'Settings'];
+var EDITABLE = TABS.People.slice(1);
+var LIMITS = { bio: 5000, other: 200, waiting: 50 };
+
+/* ---------- entry points ---------- */
+
+var ACTIONS = {
+  tree: { role: 'reader', run: function (req, who) { return view_(load_(), who); } },
+  suggest: { role: 'member', run: suggest_ },
+  change: { role: 'admin', run: change_ },
+  suggestions: { role: 'admin', run: suggestions_ },
+  decide: { role: 'admin', run: decide_ },
+  members: { role: 'admin', run: members_ },
+  member: { role: 'admin', run: member_ },
+  history: { role: 'admin', run: history_ },
+  undo: { role: 'admin', run: undo_ }
+};
+
+function doPost(e) {
+  var out;
+  try {
+    out = handle_(JSON.parse(e.postData.contents));
+  } catch (err) {
+    if (!err || !err.code) console.error(String(err && err.stack || err)); // for the admin's own log only
+    out = { ok: false, error: err && err.code || 'failed', person: err && err.person || undefined };
+  }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet() {
+  return ContentService.createTextOutput('Family Trees: this address works. Paste it where the sheet\'s menu asks for it.');
+}
+
+function handle_(req) {
+  var action = Object.prototype.hasOwnProperty.call(ACTIONS, req.action) ? ACTIONS[req.action] : null;
+  if (!action) throw fail_('unknown_action');
+  var who = visitor_(req);
+  if (!allowed_(who, action.role)) throw fail_('not_allowed');
+  return { ok: true, data: action.run(req, who) };
+}
+
+/* ---------- who is asking ---------- */
+
+function visitor_(req) {
+  var email = req.token ? identify_(String(req.token)) : '';
+  var row = email ? rows_('Members').filter(function (m) { return tidyEmail_(m.email) === email; })[0] : null;
+  var role = row ? row.role.trim().toLowerCase() : '';
+  return { email: email, role: role === 'admin' || role === 'member' ? role : '' };
+}
+
+function allowed_(who, need) {
+  if (who.role === 'admin') return true;
+  if (need === 'admin') return false;
+  if (who.role === 'member') return true;
+  return need === 'reader' && setting_('public') === 'yes';
+}
+
+function tidyEmail_(s) { return String(s).trim().toLowerCase(); }
+
+/**
+ * Returns the email in a Google sign-in, or refuses it. The signature must be Google's, and
+ * the sign-in must be made for this site (aud) and for this tree (nonce). The site sets the
+ * nonce from the address it is about to send the sign-in to, so the owner of another tree
+ * cannot reuse a visitor's sign-in here.
+ */
+function identify_(token) {
+  var tree = treeCode_();
+  if (!CLIENT_ID || !tree) throw fail_('not_set_up');
+  var parts = token.split('.'), head, t;
+  if (parts.length !== 3) throw fail_('bad_sign_in');
+  try { head = JSON.parse(text64_(parts[0])); t = JSON.parse(text64_(parts[1])); } catch (e) { throw fail_('bad_sign_in'); }
+  if (head.alg !== 'RS256' || !signedByGoogle_(parts[0] + '.' + parts[1], parts[2], head.kid)) throw fail_('bad_sign_in');
+  if (t.iss !== 'https://accounts.google.com' && t.iss !== 'accounts.google.com') throw fail_('bad_sign_in');
+  if (t.aud !== CLIENT_ID) throw fail_('bad_sign_in');
+  if (!(Number(t.exp) * 1000 > Date.now())) throw fail_('sign_in_expired');
+  if (t.email_verified !== true || !t.email) throw fail_('bad_sign_in');
+  if (t.nonce !== tree) throw fail_('sign_in_for_another_tree');
+  return tidyEmail_(t.email);
+}
+
+/** RSA signature check (RS256): signature^e mod n must be exactly the padded hash of the text. */
+function signedByGoogle_(text, signature, kid) {
+  var key = googleKey_(kid), sig;
+  if (!key) return false;
+  try { sig = hex_(bytes64_(signature)); } catch (e) { return false; }
+  var n = BigInt('0x' + hex_(bytes64_(key.n))), e = BigInt('0x' + hex_(bytes64_(key.e))), s = BigInt('0x' + (sig || '0')), r = BigInt(1);
+  if (s >= n) return false;
+  for (var b = s; e > BigInt(0); e = e / BigInt(2)) { if (e % BigInt(2) === BigInt(1)) r = r * b % n; b = b * b % n; }
+  var size = n.toString(16).length, hash = hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, text));
+  var tail = '003031300d060960864801650304020105000420' + hash, want = '0001';
+  while (want.length + tail.length < size) want += 'ff';
+  return r.toString(16) === (want + tail).replace(/^0+/, '');
+}
+
+/** Google's public key with this id. Kept for an hour; asked for again when the id is new. */
+function googleKey_(kid) {
+  var cache = CacheService.getScriptCache(), kept = cache.get('googleKeys'), keys = kept ? JSON.parse(kept) : [];
+  var find = function () { return keys.filter(function (k) { return k.kid === kid && k.kty === 'RSA'; })[0]; };
+  if (find()) return find();
+  if (cache.get('askedGoogle')) return undefined; // made-up ids must not make us ask Google each time
+  keys = JSON.parse(UrlFetchApp.fetch('https://www.googleapis.com/oauth2/v3/certs').getContentText()).keys;
+  cache.put('googleKeys', JSON.stringify(keys), 3600); cache.put('askedGoogle', '1', 30);
+  return find();
+}
+
+function bytes64_(s) { while (s.length % 4) s += '='; return Utilities.base64DecodeWebSafe(s); }
+function text64_(s) { return Utilities.newBlob(bytes64_(s)).getDataAsString('UTF-8'); }
+function hex_(bytes) { return bytes.map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join(''); }
+
+/** SHA-256 of this script's own deployment id, taken from the address in the Settings tab. */
+function treeCode_() {
+  var id = deployment_(setting_('address'));
+  return id ? hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, id)) : '';
+}
+function deployment_(address) {
+  var m = String(address).trim().match(/^https:[/][/]script[.]google[.]com[/](?:a[/]macros[/][^/]+|macros)[/]s[/]([A-Za-z0-9_-]+)[/]exec$/);
+  return m ? m[1] : '';
+}
+
+/* ---------- what the site shows ---------- */
+
+function view_(t, who) {
+  var full = function (fields) { return function (r) { var o = {}; fields.forEach(function (f) { if (r[f] !== '') o[f] = r[f]; }); return o; }; };
+  var s = {}; t.Settings.forEach(function (r) { s[r.key] = r.value; });
+  var out = { title: s.title, family: s.family, root: s.root, role: who.role,
+    people: t.People.map(full(TABS.People)), marriages: t.Marriages.map(full(TABS.Marriages)) };
+  if (who.role === 'admin') out.waiting = waiting_().length;
+  return out;
+}
+
+/* ---------- changing the tree ---------- */
+
+/**
+ * op is one of:
+ *   { kind: 'edit', person, changes, before }        before: the values the user saw
+ *   { kind: 'add', relation: 'child', of, other, changes }
+ *   { kind: 'add', relation: 'spouse' | 'parent', of, existing | changes, from }
+ *   { kind: 'delete', person }
+ *   { kind: 'marriage', marriage, changes, before }   without a number: { husband, wife } are recorded as married
+ *   { kind: 'unmarry', marriage }
+ * Returns what to write: [{ tab, key, row }], where row null removes it. Nothing is written here.
+ */
+function plan_(op, t) {
+  var get = function (id) { var p = find_(t, 'People', id); if (!p) throw fail_('no_such_person'); return p; };
+  var puts = [];
+  if (op.kind === 'edit') {
+    var p = get(op.person);
+    return [{ tab: 'People', key: p.id, row: merge_(p, clean_(op.changes, EDITABLE), op.before || {}) }];
+  }
+  if (op.kind === 'marriage' || op.kind === 'unmarry') {
+    var m = op.marriage ? find_(t, 'Marriages', op.marriage) : null;
+    if (op.marriage && !m || !op.marriage && op.kind === 'unmarry') throw fail_('no_such_marriage');
+    if (op.kind === 'unmarry') {
+      if (t.People.some(function (x) { return x.father === m.husband && x.mother === m.wife; })) throw fail_('marriage_has_children');
+      return [{ tab: 'Marriages', key: m.id, row: null }];
+    }
+    var facts = clean_(op.changes, ['from', 'to', 'note']);
+    if (m) return [{ tab: 'Marriages', key: m.id, row: merge_(m, facts, op.before || {}) }];
+    unmarried_(t, op.husband, op.wife);
+    var made = nextId_(t, 'Marriages');
+    return [{ tab: 'Marriages', key: made, row: { id: made, husband: get(op.husband).id, wife: get(op.wife).id, from: facts.from || '', to: facts.to || '', note: facts.note || '' } }];
+  }
+  if (op.kind === 'delete') {
+    var d = get(op.person);
+    if (t.People.some(function (x) { return x.father === d.id || x.mother === d.id; })) throw fail_('has_children', d.id);
+    t.Marriages.forEach(function (m) { if (m.husband === d.id || m.wife === d.id) puts.push({ tab: 'Marriages', key: m.id, row: null }); });
+    return puts.concat({ tab: 'People', key: d.id, row: null });
+  }
+  if (op.kind !== 'add') throw fail_('unknown_action');
+
+  var of = get(op.of), someone;
+  if (op.existing && op.relation !== 'child') someone = copy_(get(op.existing));
+  else {
+    someone = { id: nextId_(t, 'People') }; var given = clean_(op.changes, EDITABLE);
+    EDITABLE.forEach(function (f) { someone[f] = given[f] || ''; });
+    if (!/^[mf]$/.test(someone.gender)) throw fail_('gender_needed');
+    someone.father = someone.mother = '';
+    puts.push({ tab: 'People', key: someone.id, row: someone });
+  }
+  if (!of.gender && op.relation !== 'parent') throw fail_('gender_needed', of.id);
+  if (op.relation === 'child') {
+    someone[of.gender === 'f' ? 'mother' : 'father'] = of.id;
+    if (op.other) someone[of.gender === 'f' ? 'father' : 'mother'] = get(op.other).id;
+  } else if (op.relation === 'spouse') {
+    var h = of.gender === 'f' ? someone.id : of.id, w = of.gender === 'f' ? of.id : someone.id;
+    unmarried_(t, h, w);
+    var mid = nextId_(t, 'Marriages');
+    puts.push({ tab: 'Marriages', key: mid, row: { id: mid, husband: h, wife: w, from: short_(op.from), to: '', note: '' } });
+  } else if (op.relation === 'parent') {
+    var side = someone.gender === 'f' ? 'mother' : 'father', child = copy_(of);
+    if (!someone.gender) throw fail_('gender_needed', someone.id);
+    if (of[side]) throw fail_('has_parent', of.id);
+    child[side] = someone.id; puts.push({ tab: 'People', key: of.id, row: child });
+    /* A father above the first ancestor becomes the first ancestor. */
+    if (side === 'father' && find_(t, 'Settings', 'root').value === of.id) puts.push({ tab: 'Settings', key: 'root', row: { key: 'root', value: someone.id } });
+  } else throw fail_('unknown_action');
+  return puts;
+}
+
+function unmarried_(t, husband, wife) {
+  if (t.Marriages.some(function (m) { return m.husband === String(husband) && m.wife === String(wife); })) throw fail_('already_married');
+}
+
+/** The row with the changes in it. Refused when a value is no longer the one the user saw. */
+function merge_(old, changes, saw) {
+  var row = copy_(old), any = false;
+  Object.keys(changes).forEach(function (f) {
+    if (changes[f] === old[f]) return;
+    if (String(saw[f] === undefined ? '' : saw[f]) !== old[f]) throw fail_('changed_meanwhile', old.id);
+    row[f] = changes[f]; any = true;
+  });
+  if (!any) throw fail_('nothing_to_change');
+  return row;
+}
+
+/** Keeps only the fields that may be changed, as tidy text of a sane length. */
+function clean_(changes, fields) {
+  var o = {};
+  fields.forEach(function (f) {
+    if (!changes || !Object.prototype.hasOwnProperty.call(changes, f)) return;
+    var v = String(changes[f] === null ? '' : changes[f]).trim();
+    if (v.length > (LIMITS[f] || LIMITS.other)) throw fail_('too_long');
+    o[f] = v;
+  });
+  if (!Object.keys(o).length) throw fail_('nothing_to_change');
+  return o;
+}
+function short_(v) { v = String(v === undefined || v === null ? '' : v).trim(); if (v.length > LIMITS.other) throw fail_('too_long'); return v; }
+
+/** The whole of what would be kept must make sense, whatever the change was. */
+function validate_(t) {
+  var by = {};
+  t.People.forEach(function (p) {
+    if (by[p.id]) throw fail_('duplicate_id', p.id); by[p.id] = p;
+    if (!p.name) throw fail_('name_needed', p.id);
+    if (!/^[mf]?$/.test(p.gender)) throw fail_('gender_needed', p.id);
+  });
+  t.People.forEach(function (p) {
+    if (p.father && (!by[p.father] || by[p.father].gender === 'f')) throw fail_('no_such_father', p.id);
+    if (p.mother && (!by[p.mother] || by[p.mother].gender === 'm')) throw fail_('no_such_mother', p.id);
+  });
+  t.Marriages.forEach(function (m) {
+    if (!by[m.husband] || !by[m.wife] || by[m.husband].gender === 'f' || by[m.wife].gender === 'm') throw fail_('bad_marriage', m.husband);
+  });
+  if (!by[find_(t, 'Settings', 'root').value]) throw fail_('is_root');
+  if (!t.Members.some(function (m) { return m.role === 'admin'; })) throw fail_('last_admin');
+  /* Nobody is their own ancestor: take away people whose parents are all taken away, until none is left. */
+  var left = t.People.slice(), gone = {}, n;
+  do {
+    n = left.length;
+    left = left.filter(function (p) { if ((p.father && !gone[p.father]) || (p.mother && !gone[p.mother])) return true; gone[p.id] = true; return false; });
+  } while (left.length && left.length < n);
+  if (left.length) throw fail_('parent_loop', left[0].id);
+}
+
+/** Checks the result in memory first, then writes it and its history. Returns the change's number. */
+function apply_(puts, t, who, what) {
+  var steps = puts.map(function (p) {
+    var old = find_(t, p.tab, p.key), before = old ? copy_(old) : null;
+    if (Object.prototype.hasOwnProperty.call(p, 'expect') && pack_(p.tab, before) !== p.expect) throw fail_('changed_meanwhile', p.key);
+    if (!p.row) t[p.tab] = t[p.tab].filter(function (r) { return r !== old; });
+    else if (old) TABS[p.tab].forEach(function (f) { old[f] = p.row[f]; });
+    else { var fresh = copy_(p.row); t[p.tab].push(fresh); old = fresh; }
+    return { tab: p.tab, key: p.key, before: pack_(p.tab, before), after: pack_(p.tab, p.row), old: old, row: p.row };
+  });
+  validate_(t);
+  var number = String(rows_('History').reduce(function (m, r) { return Math.max(m, Number(r.change) || 0); }, 0) + 1), when = new Date().toISOString();
+  steps.filter(function (s) { return s.row; }).forEach(function (s) {
+    if (s.old.row_) write_(s.tab, s.old.row_, s.old); else { s.old.row_ = append_(s.tab, s.old); }
+  });
+  steps.filter(function (s) { return !s.row; }).sort(function (a, b) { return b.old.row_ - a.old.row_; }).forEach(function (s) { sheet_(s.tab).deleteRow(s.old.row_); });
+  steps.forEach(function (s) {
+    append_('History', { change: number, when: when, by: who.email, what: what, tab: s.tab, key: s.key, before: s.before, after: s.after, undone: '' });
+  });
+  return number;
+}
+
+function change_(req, who) {
+  return locked_(function () {
+    var t = load_(), op = req.op || {};
+    apply_(plan_(op, t), t, who, op.kind === 'add' ? 'add' : op.kind);
+    return { tree: view_(load_(), who) };
+  });
+}
+
+/* ---------- suggestions ---------- */
+
+function waiting_() { return rows_('Suggestions').filter(function (s) { return s.status === 'waiting'; }); }
+
+function suggest_(req, who) {
+  return locked_(function () {
+    var op = req.op || {}, t = load_();
+    if (op.kind !== 'edit' && op.kind !== 'add') throw fail_('not_allowed');
+    if (waiting_().filter(function (s) { return s.by === who.email; }).length >= LIMITS.waiting) throw fail_('too_many');
+    apply_dry_(plan_(op, t), t);
+    /* Only the parts plan_ reads are kept. */
+    var keep = {}; ['kind', 'person', 'relation', 'of', 'other', 'existing', 'from'].forEach(function (k) { if (op[k]) keep[k] = short_(op[k]); });
+    if (op.changes) keep.changes = clean_(op.changes, EDITABLE);
+    if (op.kind === 'edit') keep.before = clean_(op.before, EDITABLE);
+    var id = String(rows_('Suggestions').reduce(function (m, r) { return Math.max(m, Number(r.id) || 0); }, 0) + 1);
+    append_('Suggestions', { id: id, when: new Date().toISOString(), by: who.email, op: JSON.stringify(keep), status: 'waiting', decidedBy: '', decidedAt: '' });
+    return { suggestion: id };
+  });
+}
+function apply_dry_(puts, t) {
+  puts.forEach(function (p) {
+    var old = find_(t, p.tab, p.key);
+    if (old) TABS[p.tab].forEach(function (f) { old[f] = p.row[f]; }); else t[p.tab].push(copy_(p.row));
+  });
+  validate_(t);
+}
+
+/** The waiting suggestions, each with the values the tree holds now for what it would change. */
+function suggestions_() {
+  var t = load_();
+  return waiting_().map(function (s) {
+    var op = JSON.parse(s.op), p = op.kind === 'edit' ? find_(t, 'People', op.person) : null, now = {};
+    if (p) Object.keys(op.changes).forEach(function (f) { now[f] = p[f]; });
+    return { id: s.id, when: s.when, by: s.by, op: op, now: now };
+  });
+}
+
+function decide_(req, who) {
+  return locked_(function () {
+    var s = waiting_().filter(function (x) { return x.id === String(req.suggestion); })[0];
+    if (!s) throw fail_('not_waiting');
+    if (req.approve === true) {
+      var t = load_(), op = JSON.parse(s.op);
+      if (op.kind === 'edit') op.before = req.now || {}; // what the admin was looking at when approving
+      apply_(plan_(op, t), t, who, 'suggestion ' + s.id + ' by ' + s.by);
+    }
+    s.status = req.approve === true ? 'approved' : 'declined'; s.decidedBy = who.email; s.decidedAt = new Date().toISOString();
+    write_('Suggestions', s.row_, s);
+    return { tree: view_(load_(), who) };
+  });
+}
+
+/* ---------- members ---------- */
+
+function members_() { return rows_('Members').map(function (m) { return { email: m.email, role: m.role }; }); }
+
+/** Invites someone, changes their role, or removes them when the role is empty. */
+function member_(req, who) {
+  return locked_(function () {
+    var t = load_(), email = tidyEmail_(req.email), role = String(req.role || '');
+    if (!/^[^\s@]+@[^\s@]+[.][^\s@]+$/.test(email) || email.length > LIMITS.other) throw fail_('bad_email');
+    if (!/^(admin|member|)$/.test(role)) throw fail_('unknown_action');
+    var old = t.Members.filter(function (m) { return tidyEmail_(m.email) === email; })[0];
+    if (!old && !role) throw fail_('no_such_person');
+    apply_([{ tab: 'Members', key: old ? old.email : email, row: role ? { email: old ? old.email : email, role: role } : null }], t, who, 'member');
+    return members_();
+  });
+}
+
+/* ---------- history ---------- */
+
+/** The newest changes first, each with its rows. */
+function history_() {
+  var list = [], by = {};
+  rows_('History').forEach(function (r) {
+    if (!by[r.change]) { by[r.change] = { change: r.change, when: r.when, by: r.by, what: r.what, undone: r.undone, rows: [] }; list.push(by[r.change]); }
+    by[r.change].rows.push({ tab: r.tab, key: r.key, before: r.before ? JSON.parse(r.before) : null, after: r.after ? JSON.parse(r.after) : null });
+  });
+  return list.reverse().slice(0, 100);
+}
+
+/** Puts back what a change replaced. Refused when any of it was changed again since. */
+function undo_(req, who) {
+  return locked_(function () {
+    var recs = rows_('History').filter(function (r) { return r.change === String(req.change); });
+    if (!recs.length || recs[0].undone) throw fail_('not_waiting');
+    var t = load_(), number = apply_(recs.slice().reverse().map(function (r) {
+      return { tab: r.tab, key: r.key, row: r.before ? JSON.parse(r.before) : null, expect: r.after };
+    }), t, who, 'undo ' + req.change);
+    recs.forEach(function (r) { r.undone = number; write_('History', r.row_, r); });
+    return { tree: view_(load_(), who), history: history_() };
+  });
+}
+
+/* ---------- the sheet ---------- */
+
+function sheet_(tab) { return SpreadsheetApp.getActiveSpreadsheet().getSheetByName(tab); }
+
+/** A tab's rows as shown on screen, so a date or number typed by hand reads as it looks. Blank rows are skipped. */
+function rows_(tab) {
+  var s = sheet_(tab), f = TABS[tab];
+  if (!s) throw fail_('not_set_up');
+  var n = s.getLastRow() - 1;
+  if (n < 1) return [];
+  return s.getRange(2, 1, n, f.length).getDisplayValues().map(function (r, i) {
+    var o = { row_: i + 2 }; f.forEach(function (name, c) { o[name] = String(r[c]); }); return o;
+  }).filter(function (o) { return o[f[0]] !== ''; });
+}
+function load_() { var t = {}; KEPT.forEach(function (tab) { t[tab] = rows_(tab); }); return t; }
+function find_(t, tab, key) { var k = TABS[tab][0]; return t[tab].filter(function (r) { return r[k] === String(key); })[0]; }
+function setting_(key) { var r = rows_('Settings').filter(function (s) { return s.key === key; })[0]; return r ? r.value.trim() : ''; }
+function copy_(o) { return JSON.parse(JSON.stringify(o)); }
+function pack_(tab, row) { if (!row) return ''; var o = {}; TABS[tab].forEach(function (f) { o[f] = row[f]; }); return JSON.stringify(o); }
+
+/** Ids are never used twice: history still names people who were deleted. */
+function nextId_(t, tab) {
+  var used = t[tab].map(function (r) { return r.id; }).concat(rows_('History').filter(function (h) { return h.tab === tab; }).map(function (h) { return h.key; }));
+  return String(used.reduce(function (m, id) { return Math.max(m, Number(id) || 0); }, 0) + 1);
+}
+
+/** Text goes in with a leading apostrophe, so "=IMPORTXML(...)" stays text and never runs. */
+function text_(v) { v = String(v === undefined || v === null ? '' : v); return v === '' ? '' : "'" + v; }
+function write_(tab, row, o) { sheet_(tab).getRange(row, 1, 1, TABS[tab].length).setValues([TABS[tab].map(function (f) { return text_(o[f]); })]); }
+function append_(tab, o) { var row = sheet_(tab).getLastRow() + 1; write_(tab, row, o); return row; }
+
+function locked_(fn) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) throw fail_('busy');
+  try { var r = fn(); SpreadsheetApp.flush(); return r; } finally { lock.releaseLock(); }
+}
+function fail_(code, person) { var e = new Error(code); e.code = code; e.person = person; return e; }
+
+/* ---------- the sheet's own menu, for the admin ---------- */
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('شجرة العائلة')
+    .addItem('١. تجهيز الشجرة', 'setup').addItem('٢. ربط الموقع', 'connect').addItem('رابط الشجرة', 'showLink').addToUi();
+}
+
+function ask_(title, text) {
+  var ui = SpreadsheetApp.getUi(), r = ui.prompt(title, text, ui.ButtonSet.OK_CANCEL);
+  return r.getSelectedButton() === ui.Button.OK ? r.getResponseText().trim() : '';
+}
+function tell_(text) { SpreadsheetApp.getUi().alert(text); }
+
+/** Makes the tabs and the first ancestor. Does nothing in a sheet that already has a tree. */
+function setup() {
+  var book = SpreadsheetApp.getActiveSpreadsheet(), tabs = Object.keys(TABS);
+  if (tabs.some(function (n) { return book.getSheetByName(n); })) return tell_('هذه الورقة مجهزة من قبل، ولم يتغير فيها شيء.');
+  var name = ask_('تجهيز الشجرة', 'الاسم الأول للجد الأكبر، مثل: سالم'); if (!name) return;
+  var family = ask_('تجهيز الشجرة', 'اسم العائلة، مثل: التجريبي'); if (!family) return;
+  tabs.forEach(function (n) {
+    var s = book.insertSheet(n, book.getSheets().length);
+    s.getRange(1, 1, 1, TABS[n].length).setValues([TABS[n]]).setFontWeight('bold'); s.setFrozenRows(1);
+  });
+  [['title', 'شجرة عائلة ' + family], ['family', family], ['root', '1'], ['public', 'no'], ['address', '']].forEach(function (r) { append_('Settings', { key: r[0], value: r[1] }); });
+  append_('People', { id: '1', name: name.slice(0, LIMITS.other), gender: 'm' });
+  append_('Members', { email: tidyEmail_(Session.getEffectiveUser().getEmail()), role: 'admin' });
+  tell_('تم تجهيز الشجرة. الخطوة التالية: انشر البرنامج كما هو مكتوب في صفحة «ابدأ هنا»، ثم اختر «٢. ربط الموقع».');
+}
+
+function connect() {
+  if (!sheet_('Settings')) return tell_('اختر «١. تجهيز الشجرة» أولًا.');
+  var address = ask_('ربط الموقع', 'الصق عنوان تطبيق الويب (Web app URL). يبدأ بـ https://script.google.com وينتهي بـ /exec'); if (!address) return;
+  if (!deployment_(address)) return tell_('هذا العنوان غير صحيح. انسخ العنوان الذي ينتهي بـ /exec من نافذة النشر.');
+  var r = rows_('Settings').filter(function (s) { return s.key === 'address'; })[0];
+  if (r) { r.value = address; write_('Settings', r.row_, r); } else append_('Settings', { key: 'address', value: address });
+  SpreadsheetApp.flush(); showLink();
+}
+
+function showLink() {
+  var id = sheet_('Settings') ? deployment_(setting_('address')) : '';
+  tell_(id ? 'رابط شجرتك، أرسله لمن تدعوهم من شاشة «الأعضاء» في الموقع:\n\n' + SITE + '#tree=' + id : 'اربط الموقع أولًا من «٢. ربط الموقع».');
+}
+
+/** Run once by the site's owner, in the template sheet only: writes the page that tells an admin what to do. */
+function makeStartPage() {
+  var book = SpreadsheetApp.getActiveSpreadsheet(), s = book.getSheets()[0];
+  if (s.getLastRow() > 0) throw new Error('The first tab is not empty. Nothing was changed.');
+  s.setName('ابدأ هنا').setRightToLeft(true); s.setColumnWidth(1, 760);
+  var lines = ['شجرة العائلة: خطوات البدء',
+    '١. من قائمة «شجرة العائلة» أعلى الصفحة (تظهر بعد ثوانٍ من فتح الورقة) اختر «١. تجهيز الشجرة».',
+    '٢. سيطلب منك Google الإذن للبرنامج، وقد ينبهك إلى أنه غير موثق لأنه نسختك الخاصة. وافق، ثم اختر الأمر نفسه مرة ثانية إن لم يبدأ.',
+    '٣. من قائمة Extensions (الإضافات) افتح Apps Script.',
+    '٤. اضغط Deploy ثم New deployment، واختر النوع Web app.',
+    '٥. اجعل Execute as على Me، واجعل Who has access على Anyone، ثم اضغط Deploy. تبقى الورقة خاصة بك، والبرنامج لا يعطي البيانات إلا لمن تدعوهم.',
+    '٦. انسخ عنوان Web app الذي ينتهي بـ /exec.',
+    '٧. ارجع إلى هذه الورقة، واختر من القائمة «٢. ربط الموقع»، والصق العنوان.',
+    '٨. افتح الرابط الذي يظهر لك، وادخل بحسابك نفسه، ثم ادع أقاربك من شاشة «الأعضاء».',
+    'لا تشارك هذه الورقة مع أحد: الأقارب يستخدمون الموقع فقط.'];
+  s.getRange(1, 1, lines.length, 1).setValues(lines.map(function (l) { return [l]; })).setWrap(true).setFontSize(13);
+  s.getRange(1, 1, 1, 1).setFontSize(18).setFontWeight('bold');
+}

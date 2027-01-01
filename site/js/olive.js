@@ -101,8 +101,10 @@ export function drawOlive({ map, f, nameOf, texts, small_screen }) {
  const txt=(e,s,x,y,z,m)=>{const T=mk('text',{x,y,'font-size':z,fill:'#17110b',style:SERIF},e);T.textContent=s;const l=T.getComputedTextLength();if(l>m)T.setAttribute('font-size',z*m/l);return T};
  const label=(e,s,x,y,r,z)=>{const w=s.split(' ');if(w.length>1&&(r<35||s.length>9)){txt(e,w[0],x,y-z*.12,z*.8,r*1.6);txt(e,w.slice(1).join(' '),x,y+z*.52,z*.8,r*1.6)}else txt(e,s,x,y+z*.27,z,r*1.72)};
  const node=(n,x,y,r,z)=>{const e=mk('g',{class:'n','data-i':n.i},disc);n.el=n.el||e;n.x=x;n.y=y;mk('circle',{class:'sh',cx:x,cy:y,r,fill:'#fff','fill-opacity':0,'pointer-events':'all',stroke:n.u?'#d06a00':'none','stroke-width':2.4,...(n.u?{'stroke-dasharray':'6 3'}:{})},e);label(e,n.n,x,y,r,z);mk('text',{x,y:y+r-(r>35?6:4.5),'font-size':r>35?9.5:7.5,class:'num',fill:'#8a7147'},e).textContent=n.i;return e};
- hubs.forEach(([m,h])=>label(mk('g',{},disc),otherName(m),h[0],h[1],36*ks,35*S));
- const mo1=one&&names[0];if(one&&mo1)label(mk('g',{},disc),otherName(mo1),0,ty(384),36*ks,35*S);
+ /* الزوجة أو الزوج: يُختار مثل غيره */
+ const mate=(m,x,y)=>{if(!m)return;const e=mk('g',{class:'n','data-i':m},disc);mk('circle',{class:'sh',cx:x,cy:y,r:36*ks,fill:'#fff','fill-opacity':0,'pointer-events':'all',stroke:'none'},e);label(e,otherName(m),x,y,36*ks,35*S)};
+ hubs.forEach(([m,h])=>mate(m,h[0],h[1]));
+ const mo1=one&&names[0];if(one&&mo1)mate(mo1,0,ty(384));
  PT.forEach(([k,p])=>node(k,p[0],p[1],42,30));
  small.forEach(([n,x,y])=>{const e=node(n,x,y,26,20),c=n.size-1;if(c){mk('circle',{cx:x+21,cy:y-21,r:9,fill:'#5d7443',stroke:'#fffaf0','stroke-width':1.4},e);mk('text',{x:x+21,y:y-17.6,'font-size':9.5,'font-weight':700,fill:'#fff'},e).textContent='+'+c}});
  txt(g,title,0,65*K+tz*.3,tz,tw+1);

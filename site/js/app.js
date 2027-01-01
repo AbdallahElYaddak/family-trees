@@ -4,6 +4,9 @@ import { drawDiagram } from './diagram.js';
 import { drawOlive, loadOlive } from './olive.js';
 import { fillProfile, fullName } from './profile.js';
 import { makePdf, printDrawing } from './export.js';
+import { createSession, goodTree } from './session.js';
+import { createEditor } from './editor.js';
+import { button } from './dom.js';
 import { t } from './text.js';
 
 const $ = id => document.getElementById(id), map = $('map');
@@ -26,7 +29,7 @@ function draw() {
 }
 async function setTheme(next, id) {
   if (next === 'olive') {
-    if (id && family.node(id).k.length) focus = id;
+    if (id && family.node(id)?.k.length) focus = id;
     say(t.drawing);
     try { await loadOlive(); } catch { next = 'diagram'; say(t.oliveFailed); }
     await new Promise(r => setTimeout(r, 30));
@@ -72,34 +75,36 @@ map.addEventListener('dblclick', e => { const n = e.target.closest('.n'); if (n)
 
 /* ---------- the chosen person ---------- */
 
-function button(text, cls, fn) { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.textContent = text; b.onclick = fn; return b; }
 function mark() {
   map.querySelectorAll('.n.sel').forEach(e => e.classList.remove('sel')); const bar = $('chosen'); bar.textContent = '';
-  const n = family.node(sel);
-  if (!n) { const s = document.createElement('span'); s.className = 'quiet'; s.textContent = `${t.hint} ${t.people(family.people.size)}`; bar.append(s); return; }
-  map.querySelectorAll(`.n[data-i="${CSS.escape(n.i)}"]`).forEach(e => e.classList.add('sel'));
-  const s = document.createElement('strong'); s.textContent = fullName(family, family.get(n.i)); bar.append(s, button(t.profile, 'main', () => openProfile(n.i)));
+  const p = family.get(sel), n = family.node(sel); // someone from outside has no place of their own, so no n
+  if (!p) { const s = document.createElement('span'); s.className = 'quiet'; s.textContent = `${t.hint} ${t.people(family.people.size)}`; bar.append(s); return; }
+  map.querySelectorAll(`.n[data-i="${CSS.escape(p.id)}"]`).forEach(e => e.classList.add('sel'));
+  const s = document.createElement('strong'); s.textContent = fullName(family, p); bar.append(s, button(t.profile, 'main', () => openProfile(p.id))); if (!n) return;
   if (n.k.length && !(theme === 'olive' && n.i === focus)) bar.append(button(t.branch, '', () => setTheme('olive', n.i)));
   if (theme === 'diagram' && n.k.length && n.p) bar.append(button(folded.has(n.i) ? t.unfold(n.size - 1) : t.fold, '', () => { folded.has(n.i) ? folded.delete(n.i) : folded.add(n.i); draw(); }));
 }
 
 /* ---------- profiles: each has its own address, so Back works and a link can be sent ---------- */
 
-const inAddress = () => decodeURIComponent((location.hash.match(/^#person=(.+)$/) || [])[1] || '');
-function openProfile(id) { if (inAddress() === String(id)) showProfile(); else location.hash = `person=${encodeURIComponent(id)}`; }
-function showProfile() {
-  let p; try { p = family.get(inAddress()); } catch { /* a broken address opens nobody */ }
+const address = () => new URLSearchParams(location.hash.slice(1)), inAddress = () => address().get('person') || '';
+const tree = address().get('tree') || ''; // '' shows the made-up family
+function addressWith(person) { const a = new URLSearchParams(); if (tree) a.set('tree', tree); if (person) a.set('person', person); return a.toString(); }
+function openProfile(id) { if (inAddress() === String(id)) showProfile(); else location.hash = addressWith(id); }
+function showProfile(again) {
+  const p = family?.get(inAddress()), at = $('who').scrollTop; // an unknown number opens nobody
   const d = $('profile'); if (!p) { if (d.open) d.close(); return; }
-  fillProfile($('who'), family, p, { open: openProfile, show: id => { closeProfile(); goTo(id); }, enlarge });
+  fillProfile($('who'), family, p, { open: openProfile, show: id => { closeProfile(); goTo(id); }, enlarge, actions: editor ? editor.actions(p) : [], marriageActions: m => editor ? editor.marriageActions(p, m) : [] });
+  if (again && d.open) { $('who').scrollTop = at; return; } // the same person with newer facts
   if (!d.open) d.showModal(); $('who').scrollTop = 0; $('who-name').focus();
 }
-addEventListener('hashchange', showProfile);
-function clearAddress() { if (!$('profile').open && location.hash) history.pushState(null, '', location.pathname + location.search); }
+addEventListener('hashchange', () => { if ((address().get('tree') || '') !== tree) location.reload(); else showProfile(); });
+function clearAddress() { if (!$('profile').open && inAddress()) history.pushState(null, '', location.pathname + location.search + (tree ? `#${addressWith()}` : '')); }
 function closeProfile() { $('profile').close(); clearAddress(); }
 $('profile').addEventListener('close', clearAddress); // the Escape key closes it without our buttons
 function enlarge(x, alt) { $('big').src = x.src; $('big').alt = alt; $('caption').textContent = x.caption || ''; $('picture').showModal(); }
 for (const d of document.querySelectorAll('dialog')) {
-  const close = d.id === 'profile' ? closeProfile : () => d.close();
+  const close = d.id === 'profile' ? closeProfile : d.id === 'door' ? () => { if (family) { d.close(); leaveDoor(); } } : () => d.close();
   d.querySelector('.close').onclick = close; d.querySelector('.close').textContent = t.close;
   d.addEventListener('click', e => { if (e.target === d) close(); });
 }
@@ -141,10 +146,80 @@ $('pdf').onclick = async () => {
 $('print').onclick = () => { const was = sel; printDrawing(map, drawn.box, () => { printing = true; sel = ''; mark(); view(); }, () => { printing = false; sel = was; mark(); view(); }); };
 let wait; addEventListener('resize', () => { clearTimeout(wait); wait = setTimeout(() => { if (drawn && !printing) fit(); }, 200); });
 
+/* ---------- showing a tree ---------- */
+
+let shown = '', role = '', editor = null, session = null;
+async function use(data) {
+  const text = JSON.stringify(data); if (text === shown) return;
+  family = createFamily(data); shown = text; role = tree ? data.role || '' : ''; document.title = $('title').textContent = family.title;
+  if (!family.node(focus)) focus = family.root.id; if (!family.get(sel)) sel = ''; folded = new Set([...folded].filter(id => family.node(id)));
+  if (drawn) { draw(); if (theme === 'olive') fit(); } else await setTheme('olive');
+  showProfile(true);
+}
+async function show(data) {
+  try { await use(data); } catch (e) { console.error(e); $('chosen').textContent = $('door-error').textContent = e.person ? t.dataFailed(e.person) : t.loadFailed; }
+}
+
+/* ---------- a private tree ---------- */
+
+let turn = 0, entering = null; // entering: what waits for a sign-in
+const nameOf = id => { const p = family?.get(id); return p ? fullName(family, p) : `${t.number} ${id}`; };
+function buttons() {
+  $('refresh').hidden = !session; $('manage').hidden = role !== 'admin'; $('account').hidden = !session;
+  if (!session) return;
+  const waiting = JSON.parse(shown || '{}').waiting; $('manage').textContent = waiting ? `${t.manage} (${waiting})` : t.manage;
+  $('account').textContent = session.token() || session.copy()?.email ? t.signOut : t.signIn;
+}
+function notice(text, action) { const n = $('notice'); n.textContent = ''; n.hidden = !text; if (text) n.append(text, ' ', ...(action ? [action] : [])); }
+function accepted(data) { session.keep(data); notice(''); if ($('door').open && !entering) $('door').close('in'); const p = show(data); buttons(); return p; }
+/** Takes the tree off the screen: someone else signed in here, or this person was removed. */
+function forget() { family = drawn = null; shown = role = ''; for (const d of document.querySelectorAll('dialog[open]')) if (d.id !== 'door') d.close(); map.textContent = $('chosen').textContent = $('title').textContent = ''; document.title = t.private; buttons(); }
+
+async function refresh(asked) {
+  const n = ++turn, b = $('refresh'); b.disabled = true; b.textContent = t.refreshing; if (!family) $('chosen').textContent = t.opening;
+  try { const data = await session.refresh(); if (n === turn) { await accepted(data); if (asked) say(t.refreshed); } }
+  catch (e) {
+    if (n !== turn) return; if (!e.code) console.error(e);
+    const copy = session.copy(), since = copy && t.savedCopy(new Date(copy.at).toLocaleString('ar-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' }));
+    if (e.code === 'not_allowed' && session.token()) { const who = session.email(); session.signOut(); forget(); openDoor(t.notInvited(who)); }
+    else if (/^(not_allowed|bad_sign_in|sign_in_expired)$/.test(e.code)) { if (!family || asked) openDoor(); else notice(`${since} ${t.signInToRefresh}`, button(t.signIn, '', () => openDoor())); }
+    else if (family) notice(`${since} ${t.refused(e, nameOf)}`); else openDoor(t.refused(e, nameOf), true);
+  } finally { if (n === turn) { b.disabled = false; b.textContent = t.refresh; buttons(); } }
+}
+
+function openDoor(problem = '', again = false) {
+  const d = $('door'); $('door-error').textContent = problem; $('door-again').hidden = !again; d.querySelector('.close').hidden = !family; if (!d.open) d.showModal();
+  session.googleButton($('google'), enter).catch(e => { if (!problem) $('door-error').textContent = t.refused(e, nameOf); $('door-again').hidden = false; });
+}
+function signIn() { return new Promise((ok, no) => { entering = { ok, no }; openDoor(); }); }
+function enter(credential) {
+  const had = session.copy(), was = entering; entering = null; session.accept(credential);
+  if (had && !session.copy()) { forget(); was?.no(Object.assign(new Error(), { code: 'closed' })); } else was?.ok(); // another person: nothing the first one typed is sent
+  if (family) $('door').close('in'); else { $('door-error').textContent = ''; $('google').textContent = t.opening; }
+  refresh();
+}
+$('door').addEventListener('cancel', e => { if (!family) e.preventDefault(); });
+/** What waited for the sign-in is told that it will not come. Called at once: the browser's own close event can be late. */
+function leaveDoor() { if ($('door').open) return; const was = entering; entering = null; was?.no(Object.assign(new Error(), { code: 'closed' })); if (!family) openDoor($('door-error').textContent); }
+$('door').addEventListener('close', leaveDoor);
+$('door-again').onclick = () => { $('door-error').textContent = ''; $('door-again').hidden = true; refresh(); };
+$('door-title').textContent = t.private; $('door-text').textContent = t.privateNote; $('door-again').textContent = t.again;
+
+$('refresh').onclick = () => refresh(true); $('manage').onclick = () => editor.manage();
+$('account').onclick = () => { if ($('account').textContent === t.signIn) return openDoor(); session.signOut(); location.reload(); };
+
 /* ---------- start ---------- */
 
-try {
-  const r = await fetch('data/sample.json', { cache: 'no-cache' }); if (!r.ok) throw new Error(`data answered ${r.status}`);
-  family = createFamily(await r.json()); focus = family.root.id; document.title = family.title; $('title').textContent = family.title;
-  await setTheme('olive'); showProfile();
-} catch (e) { console.error(e); $('chosen').textContent = e.person ? t.dataFailed(e.person) : t.loadFailed; }
+if (!tree) {
+  try { const r = await fetch('data/sample.json', { cache: 'no-cache' }); if (!r.ok) throw new Error(`data answered ${r.status}`); await show(await r.json()); }
+  catch (e) { console.error(e); $('chosen').textContent = t.loadFailed; }
+} else if (!goodTree(tree)) $('chosen').textContent = t.badLink;
+else {
+  session = createSession(tree, { signIn });
+  editor = createEditor({ dialog: $('panel'), body: $('panel-body'), family: () => family, role: () => role, say, link: `${location.origin}${location.pathname}#tree=${tree}`,
+    call: (action, more) => session.call(action, more), done: data => { turn++; $('refresh').disabled = false; $('refresh').textContent = t.refresh; accepted(data); } });
+  document.title = t.private; const copy = session.copy();
+  if (copy) { await show(copy.data); if (copy.email && !session.token()) session.googleButton($('google'), enter, true).catch(() => { /* the refresh below says what is wrong */ }); }
+  else if (!session.token()) openDoor();
+  buttons(); refresh();
+}

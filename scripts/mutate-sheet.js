@@ -1,0 +1,89 @@
+// Takes each check out of sheet/Code.gs in turn and makes sure the tests notice.
+//   node scripts/mutate-sheet.js
+// Copies go to a temporary folder (FT_TEMP, or the system's); nothing in the repository changes.
+import { mkdtempSync, writeFileSync, rmSync, readFileSync, mkdirSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { tmpdir, cpus } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const code = readFileSync(join(root, 'sheet/Code.gs'), 'utf8').replace(/\r\n/g, '\n');
+/* [what is taken out, the text, what stands in its place] */
+const CUTS = [
+  ['role check', "if (!allowed_(who, action.role)) throw fail_('not_allowed');", ''],
+  ['admin actions need an admin', "if (need === 'admin') return false;", ''],
+  ['suggesting needs a member', "return need === 'reader' && setting_('public') === 'yes';", "return setting_('public') === 'yes';"],
+  ['private unless made public', "need === 'reader' && setting_('public') === 'yes'", "need === 'reader'"],
+  ['only known roles', "role === 'admin' || role === 'member' ? role : ''", "role ? 'member' : ''"],
+  ['actions from our list only', 'Object.prototype.hasOwnProperty.call(ACTIONS, req.action) ? ACTIONS[req.action] : null', 'ACTIONS[req.action]'],
+  ['signature', " || !signedByGoogle_(parts[0] + '.' + parts[1], parts[2], head.kid)", ''],
+  ['signature kind', "head.alg !== 'RS256' || ", ''],
+  ['key must match', 'k.kid === kid && ', ''],
+  ['issuer', "if (t.iss !== 'https://accounts.google.com' && t.iss !== 'accounts.google.com') throw fail_('bad_sign_in');", ''],
+  ['made for this site', "if (t.aud !== CLIENT_ID) throw fail_('bad_sign_in');", ''],
+  ['not expired', "if (!(Number(t.exp) * 1000 > Date.now())) throw fail_('sign_in_expired');", ''],
+  ['email proven', 't.email_verified !== true || ', ''],
+  ['made for this tree', "if (t.nonce !== tree) throw fail_('sign_in_for_another_tree');", ''],
+  ['connected first', "if (!CLIENT_ID || !tree) throw fail_('not_set_up');", ''],
+  ['Google not asked each time', "if (cache.get('askedGoogle')) return undefined;", ''],
+  ['edit sees newer values', "if (String(saw[f] === undefined ? '' : saw[f]) !== old[f]) throw fail_('changed_meanwhile', old.id);", ''],
+  ['delete: children', "if (t.People.some(function (x) { return x.father === d.id || x.mother === d.id; })) throw fail_('has_children', d.id);", ''],
+  ['the first ancestor stays', "if (!by[find_(t, 'Settings', 'root').value]) throw fail_('is_root');", ''],
+  ['delete: marriages', "if (m.husband === d.id || m.wife === d.id) puts.push({ tab: 'Marriages', key: m.id, row: null });", ''],
+  ['one father', "if (of[side]) throw fail_('has_parent', of.id);", ''],
+  ['married once', "throw fail_('already_married');", ';'],
+  ['married once: known from children', "unmarried_(t, op.husband, op.wife);", ''],
+  ['marriage with children stays', "throw fail_('marriage_has_children');", ';'],
+  ['marriage exists', "throw fail_('no_such_marriage');", ';'],
+  ['a marriage\'s own fields only', "clean_(op.changes, ['from', 'to', 'note'])", "clean_(op.changes, ['from', 'to', 'note', 'husband', 'wife'])"],
+  ['gender asked', "if (!/^[mf]$/.test(someone.gender)) throw fail_('gender_needed');", ''],
+  ['length', "if (v.length > (LIMITS[f] || LIMITS.other)) throw fail_('too_long');", ''],
+  ['known fields only', '!changes || !Object.prototype.hasOwnProperty.call(changes, f)', '!changes'],
+  ['name needed', "if (!p.name) throw fail_('name_needed', p.id);", ''],
+  ['father is a man', "!by[p.father] || by[p.father].gender === 'f'", '!by[p.father]'],
+  ['father exists', "!by[p.father] || by[p.father].gender === 'f'", "by[p.father] && by[p.father].gender === 'f'"],
+  ['mother is a woman', "!by[p.mother] || by[p.mother].gender === 'm'", '!by[p.mother]'],
+  ['marriage makes sense', "throw fail_('bad_marriage', m.husband);", ';'],
+  ['an admin is left', "throw fail_('last_admin');", ';'],
+  ['no loops', "if (left.length) throw fail_('parent_loop', left[0].id);", ''],
+  ['whole tree checked before writing', "  validate_(t);\n  var number", '  var number'],
+  ['whole tree checked before suggesting', "  });\n  validate_(t);\n}\n\n/** The waiting", '  });\n}\n\n/** The waiting'],
+  ['undo sees newer work', "if (Object.prototype.hasOwnProperty.call(p, 'expect') && pack_(p.tab, before) !== p.expect) throw fail_('changed_meanwhile', p.key);", ''],
+  ['undone once', '!recs.length || recs[0].undone', '!recs.length'],
+  ['only edits and additions suggested', "if (op.kind !== 'edit' && op.kind !== 'add') throw fail_('not_allowed');", ''],
+  ['suggestions limit', "throw fail_('too_many');", ';'],
+  ['approval sees newer values', "if (op.kind === 'edit') op.before = req.now || {};", "if (op.kind === 'edit') op.before = copy_(find_(t, 'People', op.person));"],
+  ['decided once', "s.status === 'waiting'; });", 'true; });'],
+  ['email shape', "throw fail_('bad_email');", ';'],
+  ['formulas stay text', "return v === '' ? '' : \"'\" + v;", 'return v;'],
+  ['numbers not reused', "function (h) { return h.tab === tab; }", 'function (h) { return false; }'],
+  ['used sheet untouched', "if (tabs.some(function (n) { return book.getSheetByName(n); }))", 'if (false)'],
+  ['address checked', "if (!deployment_(address)) return tell_(", 'if (false) return tell_('],
+  ['errors keep quiet', "error: err && err.code || 'failed'", "error: err && err.code || String(err)"],
+  ['lock released', 'finally { lock.releaseLock(); }', 'finally { }']
+];
+
+const base = process.env.FT_TEMP || tmpdir(); mkdirSync(base, { recursive: true });
+const dir = mkdtempSync(join(base, 'mutate-sheet-'));
+const run = text => new Promise(done => {
+  const file = join(dir, `${run.n = (run.n || 0) + 1}.gs`); writeFileSync(file, text);
+  execFile(process.execPath, ['--test', 'test/sheet.test.js'], { cwd: root, env: { ...process.env, CODE_FILE: file }, timeout: 60000 },
+    (err, out) => done({ failed: Number((out.match(/^# fail (\d+)/m) || [])[1] ?? -1), passed: Number((out.match(/^# pass (\d+)/m) || [])[1] ?? -1) }));
+});
+let bad = 0;
+try {
+  const clean = await run(code);
+  if (clean.failed !== 0 || clean.passed < 20) throw new Error(`The unchanged script must pass first: ${JSON.stringify(clean)}`);
+  const queue = CUTS.slice();
+  const worker = async () => {
+    for (let c; (c = queue.shift());) {
+      const [name, a, b] = c, n = code.split(a).length - 1;
+      const r = n === 1 ? await run(code.replace(a, () => b)) : null;
+      if (!r || r.failed < 1) { bad++; console.log(r ? `NOT NOTICED  ${name} (${JSON.stringify(r)})` : `TEXT FOUND ${n} TIMES  ${name}`); }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(4, cpus().length - 2)) }, worker));
+  console.log(`${CUTS.length - bad} of ${CUTS.length} removed checks noticed by the tests (${clean.passed} tests)`);
+} finally { rmSync(dir, { recursive: true, force: true }); }
+process.exitCode = bad ? 1 : 0;
