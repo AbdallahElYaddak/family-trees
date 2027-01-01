@@ -1,9 +1,10 @@
 // Forms for changing the tree, and the admin's lists: suggestions, members and history.
 import { el, button } from './dom.js';
 import { fullName } from './profile.js';
+import { DATES, convert } from './dates.js';
 import { t, whole } from './text.js';
 
-const TEXT = ['name', 'surname', 'born', 'died', 'place', 'work', 'bio', 'hint'];
+const TEXT = ['name', 'surname', 'born', 'bornHijri', 'died', 'diedHijri', 'place', 'work', 'bio', 'hint'];
 /** Only what was really changed, and what it replaces. Null when nothing was. */
 export function editOp(p, values) {
   const changes = {}, before = {};
@@ -27,7 +28,7 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
   async function run(b, error, fn) {
     const all = [...body.querySelectorAll('button,input,select,textarea')].filter(x => !x.disabled), word = b.textContent;
     error.textContent = ''; all.forEach(x => { x.disabled = true; }); b.textContent = t.wait;
-    try { await fn(); } catch (e) { if (e.code !== 'closed') error.textContent = t.refused(e, nameOf); if (!e.code) console.error(e); }
+    try { await fn(); } catch (e) { if (!family()?.get(e.person)) e.person = undefined; /* someone being added has no name to show yet */ if (e.code !== 'closed') error.textContent = t.refused(e, nameOf); if (!e.code) console.error(e); }
     finally { all.forEach(x => { x.disabled = false; }); b.textContent = word; }
   }
   const alertLine = () => { const p = el('p', 'error'); p.setAttribute('role', 'alert'); return p; };
@@ -37,7 +38,18 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
   function field(key, value = '') {
     const l = el('label', key === 'bio' ? 'wide' : ''), i = el(key === 'bio' ? 'textarea' : 'input');
     i.name = key; i.value = value; i.maxLength = key === 'bio' ? 5000 : 200; if (key === 'bio') i.rows = 4; if (key === 'name') i.required = true;
-    l.append(el('span', '', t.field[key]), i); return l;
+    l.append(el('span', '', t.field[key]));
+    l.append(i); return l;
+  }
+  /** A date: a box for each calendar. An empty one shows, in grey, what the other works out to; that is never sent. */
+  function dateField(key, row = {}) {
+    const d = el('div', 'date'), pair = el('div', 'pair'), box = {}; d.setAttribute('role', 'group'); d.ariaLabel = t.date[key];
+    for (const [c, name] of [['g', key], ['h', DATES[key]]]) {
+      const l = el('label'), i = el('input'); i.name = name; i.value = row[name] ?? ''; i.maxLength = 200; i.autocomplete = 'off'; i.ariaLabel = `${t.date[key]}: ${t.calendars[c].name}`;
+      l.append(i, el('span', '', t.calendars[c].sign)); pair.append(l); box[c] = i;
+    }
+    const hint = () => { for (const [c, other] of [['g', 'h'], ['h', 'g']]) { const x = convert(box[other].value, other); box[c].placeholder = x && t.roughly(x); } };
+    box.g.oninput = box.h.oninput = hint; hint(); d.append(el('span', '', t.date[key]), pair); return d;
   }
   function choice(key, label, options, value = '') {
     const l = el('label'), s = el('select'); s.name = key;
@@ -57,7 +69,8 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
   function form(word, parts, send) {
     const f = el('form'), b = el('button', 'main', word), error = alertLine(), foot = el('div', 'foot');
     b.type = 'submit'; foot.append(b, button(t.cancel, '', () => dialog.close())); f.append(...parts, error, foot);
-    f.onsubmit = e => { e.preventDefault(); if (b.disabled) return; const v = Object.fromEntries([...new FormData(f)].map(([k, x]) => [k, x.replace(/\r\n/g, '\n')])); run(b, error, () => send(v)); };
+    f.onsubmit = e => { e.preventDefault(); if (b.disabled) return; const v = Object.fromEntries([...new FormData(f)].map(([k, x]) => [k, x.replace(/\r\n/g, '\n')]));
+      run(b, error, () => send(v)); };
     return f;
   }
   async function send(op) {
@@ -71,7 +84,7 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
 
   function edit(p) {
     const part = el('div', 'fields'), not = x => x.id !== p.id;
-    part.append(field('name', p.name), field('surname', p.surname), gender(p.gender || ''), ...['born', 'died', 'place', 'work'].map(k => field(k, p[k])),
+    part.append(field('name', p.name), field('surname', p.surname), gender(p.gender || ''), dateField('born', p), dateField('died', p), field('place', p.place), field('work', p.work),
       field('bio', p.bio), picker('father', t.father, p.father, x => not(x) && x.gender !== 'f'), picker('mother', t.mother, p.mother, x => not(x) && x.gender !== 'm'),
       tick('unsure', t.unsure, Boolean(p.unsure)), field('hint', p.hint));
     open(`${suggesting() ? t.suggestEdit : t.edit}: ${nameOf(p.id)}`, ...(suggesting() ? [el('p', 'quiet', t.suggestNote)] : []),
@@ -88,7 +101,7 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
     const spouse = p.gender === 'f' ? t.husband : t.wife, other = p.gender === 'f' ? 'm' : 'f';
     const kinds = [['son', t.sonOf], ['daughter', t.daughterOf], ['spouse', spouse], ...(p.father ? [] : [['father', t.father]]), ...(p.mother ? [] : [['mother', t.mother]])];
     const part = el('div', 'fields'), which = choice('kind', t.relation, kinds, 'son'), more = el('div', 'fields wide');
-    const fresh = () => ['name', 'surname', 'born', 'died', 'place', 'work', 'bio'].map(k => field(k));
+    const fresh = () => ['name', 'surname', 'born', 'died', 'place', 'work', 'bio'].map(k => DATES[k] ? dateField(k) : field(k));
     const fill = () => {
       const kind = which.querySelector('select').value, child = kind === 'son' || kind === 'daughter'; more.textContent = '';
       if (child) {
@@ -96,13 +109,13 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
         more.append(choice('other', p.gender === 'f' ? t.father : t.mother, [...spouses, ['', t.notRecorded]], spouses.length === 1 ? spouses[0][0] : ''), ...fresh()); return;
       }
       const wanted = kind === 'spouse' ? other : kind === 'father' ? 'm' : 'f', how = choice('how', t.who, [['new', t.newPerson], ['old', t.oldPerson]], 'new'), rest = el('div', 'fields wide');
-      const refill = () => { rest.textContent = ''; if (how.querySelector('select').value === 'new') rest.append(...fresh()); else rest.append(picker('existing', t.oldPerson, '', x => x.id !== p.id && x.gender === wanted)); if (kind === 'spouse') rest.append(field('from')); };
+      const refill = () => { rest.textContent = ''; if (how.querySelector('select').value === 'new') rest.append(...fresh()); else rest.append(picker('existing', t.oldPerson, '', x => x.id !== p.id && x.gender === wanted)); if (kind === 'spouse') rest.append(dateField('from')); };
       how.querySelector('select').onchange = refill; refill(); more.append(how, rest);
     };
     which.querySelector('select').onchange = fill; fill(); part.append(which, more);
     open(title, ...(suggesting() ? [el('p', 'quiet', t.suggestNote)] : []), form(suggesting() ? t.sendSuggestion : t.add, [part], v => {
       const child = v.kind === 'son' || v.kind === 'daughter', op = { kind: 'add', of: p.id, relation: child ? 'child' : v.kind === 'spouse' ? 'spouse' : 'parent' };
-      if (child && v.other) op.other = v.other; if (v.from?.trim()) op.from = v.from.trim();
+      if (child && v.other) op.other = v.other; for (const k of ['from', 'fromHijri']) if (v[k]?.trim()) op[k] = v[k].trim();
       if (v.how === 'old') { if (!v.existing) throw Object.assign(new Error(), { code: 'choose_person' }); op.existing = v.existing; }
       else { op.changes = { gender: v.kind === 'son' || v.kind === 'father' ? 'm' : v.kind === 'spouse' ? other : 'f' }; for (const k of TEXT) if (v[k]?.trim()) op.changes[k] = v[k].trim(); }
       return send(op);
@@ -113,7 +126,7 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
 
   /** m may be a couple known only from their children: then it has no number, and is recorded now. */
   function editMarriage(p, m) {
-    const part = el('div', 'fields'); part.append(field('from', m.from), field('to', m.to), field('note', m.note));
+    const part = el('div', 'fields'); part.append(dateField('from', m), dateField('to', m), field('note', m.note));
     open(`${t.editMarriage}: ${nameOf(p.id)} ${t.and}${nameOf(m.spouse.id)}`, form(t.save, [part], v => {
       const e = editOp(m, v); if (!e) throw Object.assign(new Error(), { code: 'nothing_to_change' });
       return send({ kind: 'marriage', marriage: m.id, husband: m.husband, wife: m.wife, changes: e.changes, before: e.before });
@@ -162,7 +175,7 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
       const c = el('article', 'card'), { op } = s, foot = el('div', 'foot');
       const kind = op.relation === 'child' ? (op.changes?.gender === 'f' ? t.daughterOf : t.sonOf) : op.relation === 'spouse' ? t.spouse : t.parent;
       c.append(el('h3', '', op.kind === 'edit' ? `${t.edit}: ${nameOf(op.person)}` : `${t.adding} ${kind}: ${nameOf(op.of)}`), el('p', 'quiet', `${whole(s.by)} · ${whole(date(s.when))}`),
-        op.kind === 'edit' ? differences(s.now, op.changes) : differences(null, { ...op.changes, ...(op.other ? { other: op.other } : {}), ...(op.existing ? { existing: op.existing } : {}), ...(op.from ? { from: op.from } : {}) }));
+        op.kind === 'edit' ? differences(s.now, op.changes) : differences(null, { ...op.changes, ...(op.other ? { other: op.other } : {}), ...(op.existing ? { existing: op.existing } : {}), ...(op.from ? { from: op.from } : {}), ...(op.fromHijri ? { fromHijri: op.fromHijri } : {}) }));
       const decide = approve => e => run(e.target, error, async () => {
         try { const r = await call('decide', { suggestion: s.id, approve, now: s.now }); done(r.tree); say(approve ? t.approved : t.declined); }
         catch (x) { if (x.code === 'changed_meanwhile') { await list('suggestions'); body.querySelector('.error').textContent = t.newerValue; return; } throw x; }

@@ -35,14 +35,16 @@ export function world({ code = CODE, answers = ['سالم', 'التجريبي'],
         setFontWeight: () => range, setWrap: () => range, setFontSize: () => range }; return range; } };
     return self;
   };
-  const book = { getSheetByName: n => tabs.get(n) || null, getSheets: () => [...tabs.values()], insertSheet: n => { tabs.set(n, sheet(n)); return tabs.get(n); } };
+  const book = { getSheetByName: n => tabs.get(n) || null, getSheets: () => [...tabs.values()], insertSheet: n => { tabs.set(n, sheet(n)); book.active = n; return tabs.get(n); },
+    setActiveSheet: s => { book.active = [...tabs].find(([, x]) => x === s)[0]; } };
   tabs.set('Sheet1', sheet('Sheet1'));
   const menu = { addItem: () => menu, addToUi() {} };
-  const ui = { Button: { OK: 1 }, ButtonSet: { OK_CANCEL: 1 }, createMenu: () => menu, alert: t => said.push(t),
+  const ui = { Button: { OK: 1 }, ButtonSet: { OK_CANCEL: 1 }, createMenu: () => menu, alert: t => said.push(t), showModalDialog: (page, title) => said.push(`${title}\n${page.html}`),
     prompt: () => { const a = answers.shift(); return { getSelectedButton: () => a === undefined ? 0 : 1, getResponseText: () => a }; } };
   const ctx = vm.createContext({
     console: { error: m => log.push(m) }, BigInt, Date, JSON,
     SpreadsheetApp: { getActiveSpreadsheet: () => book, getUi: () => ui, flush() {} },
+    HtmlService: { createHtmlOutput: html => { const page = { html, setWidth: () => page, setHeight: () => page }; return page; } },
     UrlFetchApp: { fetch: u => { if (u !== 'https://www.googleapis.com/oauth2/v3/certs') throw new Error('unexpected address'); fetches++; return { getContentText: () => JSON.stringify(KEYS) }; } },
     CacheService: { getScriptCache: () => ({ get: k => cache.get(k) ?? null, put: (k, v) => cache.set(k, v) }) },
     Utilities: { DigestAlgorithm: { SHA_256: 1 }, computeDigest: (_, s) => [...new Int8Array(crypto.createHash('sha256').update(s, 'utf8').digest())],
@@ -60,5 +62,5 @@ export function world({ code = CODE, answers = ['سالم', 'التجريبي'],
   const post = body => JSON.parse(ctx.doPost({ postData: { contents: body } }).t);
   const call = (token, action, more) => post(JSON.stringify({ token, action, ...more }));
   if (setup) { ctx.setup(); answers.push(address(DEPLOYMENT)); ctx.connect(); }
-  return { ctx, tabs, rows, add, set, call, post, log, said, answers, fetches: () => fetches, locks: () => locks };
+  return { ctx, tabs, active: () => book.active, rows, add, set, call, post, log, said, answers, fetches: () => fetches, locks: () => locks };
 }

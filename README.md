@@ -46,6 +46,31 @@ node scripts/mutate-sheet.js  takes each check out of the sheet's script and see
   sheet says the person is no longer invited.
 - `public` in the Settings tab: `yes` lets anyone with the link read the tree.
 
+## Years
+
+Each date has two columns, one for each calendar: `born` and `bornHijri`, and so on. Both hold
+only what someone typed. The site works out the other calendar when it is needed
+(`site/js/dates.js`), so switching between م and هـ never changes a date. A year alone covers two
+years of the other calendar; a whole date is converted with the Umm al-Qura calendar and may be a
+day off. `calendar` in the Settings tab is the one people see first; each person's own choice is
+kept on their device.
+
+Dates are free text. When a year can be read from them, the script refuses what cannot be:
+dying before birth, marrying before birth or after death, a marriage ending before it began,
+a child born no later than a parent, after the mother's death, or more than a year after the
+father's, years that have not come, and two calendars that do not agree. It also refuses the unlikely. Each
+limit is a row in the Settings tab; an empty one is switched off:
+
+| Row | Usual limit |
+|---|---|
+| `maxLife` | A life of 120 years at most |
+| `minMarriageAge` | Married at 10 or older |
+| `minParentAge` | A parent at 12 or older |
+| `maxMotherAge` | A mother at 60 or younger |
+
+A mistake already in the sheet does not stop other changes. Historical figures are in the site's own
+files and are not held to the unlikely limits.
+
 ## How a family is drawn
 
 - The tree holds the first ancestor's descendants. A husband or wife from outside has a

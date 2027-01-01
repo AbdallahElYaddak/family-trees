@@ -4,13 +4,13 @@
 body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;font:16px/1.6 "Segoe UI",Tahoma,sans-serif;color:var(--ink);background:#fff}
 button,input{font:inherit;padding:5px 12px;border:1px solid #9aa5a1;border-radius:6px;background:#fff;color:inherit}
 button{cursor:pointer}button:hover{background:#f0f4f2}button:disabled{opacity:.45;cursor:default}
-button.main,#themes [aria-pressed=true]{background:var(--green);color:#fff;border-color:var(--green)}button.main:hover{background:#174739}
+button.main,.switch [aria-pressed=true]{background:var(--green);color:#fff;border-color:var(--green)}button.main:hover{background:#174739}
 :focus-visible{outline:3px solid #4a90d9;outline-offset:1px}
 .quiet{color:var(--quiet)}
 
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
 .bar h1{font-size:19px;margin:0 0 0 8px}
-#themes{display:flex}#themes button{border-radius:0}#themes button:first-child{border-radius:0 6px 6px 0}#themes button:last-child{border-radius:6px 0 0 6px;border-right:0}
+.switch{display:flex}.switch button{border-radius:0}.switch button:first-child{border-radius:0 6px 6px 0}.switch button:last-child{border-radius:6px 0 0 6px;border-right:0}
 .search{position:relative;flex:0 1 260px}.search input{width:100%}
 #found{position:absolute;z-index:5;inset-inline:0;top:calc(100% + 4px);min-width:240px;max-height:50vh;overflow:auto;background:#fff;border:1px solid #9aa5a1;border-radius:8px;padding:4px;box-shadow:0 6px 20px #0003}
 #found button{display:block;width:100%;text-align:start;border:0}#found p{margin:6px 10px}
@@ -53,6 +53,9 @@ dialog::backdrop{background:#0006}
 #panel label,.picker{display:flex;flex-direction:column;gap:3px}#panel label>span,.picker>span{color:var(--quiet);font-size:15px}
 #panel .tick{flex-direction:row;align-items:center;gap:8px}#panel .tick span{color:inherit;font-size:16px}
 #panel input:not([type=checkbox]),select,textarea{font:inherit;width:100%;padding:5px 10px;border:1px solid #9aa5a1;border-radius:6px;background:#fff;color:inherit}
+.date{display:flex;flex-direction:column;gap:3px}.date>span{color:var(--quiet);font-size:15px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#panel .pair label{flex-direction:row;align-items:center;gap:5px;min-width:0}.pair input{min-width:0}.pair input::placeholder{color:#767f7b;font-size:14px}
+.original{display:block}
 .now{display:flex;gap:8px;align-items:center;min-height:36px}.now button{padding:0 10px}
 .options button{display:block;width:100%;text-align:start;margin-top:3px}
 .card{border:1px solid var(--gold);border-radius:8px;background:#fff;padding:10px 14px;margin:10px 0}.card h3{margin:0;font-size:17px}.card p{margin:3px 0}.card .foot:empty{display:none}

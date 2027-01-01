@@ -14,15 +14,24 @@ var SITE = 'https://abdallahelyaddak.github.io/family-trees/';
 
 /* Each tab and its columns. The first column is the row's key, except in Suggestions and History, which only grow. */
 var TABS = {
-  People: ['id', 'name', 'surname', 'gender', 'father', 'mother', 'born', 'died', 'place', 'work', 'bio', 'unsure', 'hint'],
-  Marriages: ['id', 'husband', 'wife', 'from', 'to', 'note'],
+  People: ['id', 'name', 'surname', 'gender', 'father', 'mother', 'born', 'bornHijri', 'died', 'diedHijri', 'place', 'work', 'bio', 'unsure', 'hint'],
+  Marriages: ['id', 'husband', 'wife', 'from', 'fromHijri', 'to', 'toHijri', 'note'],
   Members: ['email', 'role'],
-  Settings: ['key', 'value'],
+  Settings: ['key', 'value', 'note'],
   Suggestions: ['id', 'when', 'by', 'op', 'status', 'decidedBy', 'decidedAt'],
   History: ['change', 'when', 'by', 'what', 'tab', 'key', 'before', 'after', 'undone']
 };
 var KEPT = ['People', 'Marriages', 'Members', 'Settings'];
 var EDITABLE = TABS.People.slice(1);
+/* Each date has a column for each calendar. Both hold only what someone typed: the site works out the other one. */
+var DATES = ['born', 'died', 'from', 'to'];
+/* Unlikely in a family's tree, so refused. Each is a row in the Settings tab: the number there is used, an empty one
+   switches the limit off, and these are used when the row is missing. The site's historical figures are kept in its
+   own files, not in a sheet, and are not held to them. */
+var UNLIKELY = { maxLife: 120, minMarriageAge: 10, minParentAge: 12, maxMotherAge: 60 };
+var NOTES = { title: 'عنوان الشجرة', family: 'اسم العائلة', root: 'رقم الجد الأكبر. يغيره الموقع', public: 'yes: يرى الشجرة كل من لديه الرابط. no: المدعوون فقط', calendar: 'التقويم الذي يظهر أولًا في الموقع: م أو هـ', address: 'عنوان الربط. يكتبه الأمر «٢. ربط الموقع»',
+  maxLife: 'أقصى عمر بالسنوات. اتركه فارغًا لإلغاء هذا الحد', minMarriageAge: 'أقل عمر عند الزواج. اتركه فارغًا لإلغاء هذا الحد',
+  minParentAge: 'أقل عمر للأب أو الأم عند ميلاد ابن أو ابنة. اتركه فارغًا لإلغاء هذا الحد', maxMotherAge: 'أقصى عمر للأم عند ميلاد ابن أو ابنة. اتركه فارغًا لإلغاء هذا الحد' };
 var LIMITS = { bio: 5000, other: 200, waiting: 50 };
 
 /* ---------- entry points ---------- */
@@ -45,7 +54,7 @@ function doPost(e) {
     out = handle_(JSON.parse(e.postData.contents));
   } catch (err) {
     if (!err || !err.code) console.error(String(err && err.stack || err)); // for the admin's own log only
-    out = { ok: false, error: err && err.code || 'failed', person: err && err.person || undefined };
+    out = { ok: false, error: err && err.code || 'failed', person: err && err.person || undefined, limit: err && err.limit || undefined };
   }
   return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
 }
@@ -145,7 +154,7 @@ function deployment_(address) {
 function view_(t, who) {
   var full = function (fields) { return function (r) { var o = {}; fields.forEach(function (f) { if (r[f] !== '') o[f] = r[f]; }); return o; }; };
   var s = {}; t.Settings.forEach(function (r) { s[r.key] = r.value; });
-  var out = { title: s.title, family: s.family, root: s.root, role: who.role,
+  var out = { title: s.title, family: s.family, root: s.root, role: who.role, calendar: /ه/.test(s.calendar || '') ? 'h' : 'g',
     people: t.People.map(full(TABS.People)), marriages: t.Marriages.map(full(TABS.Marriages)) };
   if (who.role === 'admin') out.waiting = waiting_().length;
   return out;
@@ -157,7 +166,7 @@ function view_(t, who) {
  * op is one of:
  *   { kind: 'edit', person, changes, before }        before: the values the user saw
  *   { kind: 'add', relation: 'child', of, other, changes }
- *   { kind: 'add', relation: 'spouse' | 'parent', of, existing | changes, from }
+ *   { kind: 'add', relation: 'spouse' | 'parent', of, existing | changes, from, fromHijri }
  *   { kind: 'delete', person }
  *   { kind: 'marriage', marriage, changes, before }   without a number: { husband, wife } are recorded as married
  *   { kind: 'unmarry', marriage }
@@ -177,11 +186,12 @@ function plan_(op, t) {
       if (t.People.some(function (x) { return x.father === m.husband && x.mother === m.wife; })) throw fail_('marriage_has_children');
       return [{ tab: 'Marriages', key: m.id, row: null }];
     }
-    var facts = clean_(op.changes, ['from', 'to', 'note']);
+    var facts = clean_(op.changes, TABS.Marriages.slice(3));
     if (m) return [{ tab: 'Marriages', key: m.id, row: merge_(m, facts, op.before || {}) }];
     unmarried_(t, op.husband, op.wife);
     var made = nextId_(t, 'Marriages');
-    return [{ tab: 'Marriages', key: made, row: { id: made, husband: get(op.husband).id, wife: get(op.wife).id, from: facts.from || '', to: facts.to || '', note: facts.note || '' } }];
+    var couple = { id: made, husband: get(op.husband).id, wife: get(op.wife).id }; TABS.Marriages.slice(3).forEach(function (f) { couple[f] = facts[f] || ''; });
+    return [{ tab: 'Marriages', key: made, row: couple }];
   }
   if (op.kind === 'delete') {
     var d = get(op.person);
@@ -208,14 +218,14 @@ function plan_(op, t) {
     var h = of.gender === 'f' ? someone.id : of.id, w = of.gender === 'f' ? of.id : someone.id;
     unmarried_(t, h, w);
     var mid = nextId_(t, 'Marriages');
-    puts.push({ tab: 'Marriages', key: mid, row: { id: mid, husband: h, wife: w, from: short_(op.from), to: '', note: '' } });
+    puts.push({ tab: 'Marriages', key: mid, row: { id: mid, husband: h, wife: w, from: dated_('from', short_(op.from)), fromHijri: dated_('fromHijri', short_(op.fromHijri)), to: '', toHijri: '', note: '' } });
   } else if (op.relation === 'parent') {
     var side = someone.gender === 'f' ? 'mother' : 'father', child = copy_(of);
     if (!someone.gender) throw fail_('gender_needed', someone.id);
     if (of[side]) throw fail_('has_parent', of.id);
     child[side] = someone.id; puts.push({ tab: 'People', key: of.id, row: child });
     /* A father above the first ancestor becomes the first ancestor. */
-    if (side === 'father' && find_(t, 'Settings', 'root').value === of.id) puts.push({ tab: 'Settings', key: 'root', row: { key: 'root', value: someone.id } });
+    if (side === 'father' && find_(t, 'Settings', 'root').value === of.id) { var top = copy_(find_(t, 'Settings', 'root')); top.value = someone.id; puts.push({ tab: 'Settings', key: 'root', row: top }); }
   } else throw fail_('unknown_action');
   return puts;
 }
@@ -236,19 +246,27 @@ function merge_(old, changes, saw) {
   return row;
 }
 
-/** Keeps only the fields that may be changed, as tidy text of a sane length. */
-function clean_(changes, fields) {
+/** Keeps only the fields that may be changed, as tidy text of a sane length. asIs: for values read from the sheet. */
+function clean_(changes, fields, asIs) {
   var o = {};
   fields.forEach(function (f) {
     if (!changes || !Object.prototype.hasOwnProperty.call(changes, f)) return;
     var v = String(changes[f] === null ? '' : changes[f]).trim();
     if (v.length > (LIMITS[f] || LIMITS.other)) throw fail_('too_long');
-    o[f] = v;
+    o[f] = asIs ? v : dated_(f, v);
   });
   if (!Object.keys(o).length) throw fail_('nothing_to_change');
   return o;
 }
 function short_(v) { v = String(v === undefined || v === null ? '' : v).trim(); if (v.length > LIMITS.other) throw fail_('too_long'); return v; }
+
+/** A date for its own column: without the calendar's sign, which the column already says. Refused when the sign is the other calendar's. */
+function dated_(field, v) {
+  var own = field.replace(/Hijri$/, ''), hijri = own !== field;
+  if (DATES.indexOf(own) < 0) return v;
+  if ((hijri ? /[\d٠-٩]\s*(?:ق\s*[.]?\s*)?م(?![\u0621-\u064A])/ : /[\d٠-٩]\s*(?:ق\s*[.]?\s*)?(?:هـ|ه)(?![\u0621-\u064A])/).test(v)) throw fail_('wrong_calendar');
+  return v.replace(hijri ? /([\d٠-٩])\s*(?:هـ|ه)$/ : /([\d٠-٩])\s*م$/, '$1');
+}
 
 /** The whole of what would be kept must make sense, whatever the change was. */
 function validate_(t) {
@@ -276,8 +294,99 @@ function validate_(t) {
   if (left.length) throw fail_('parent_loop', left[0].id);
 }
 
+/* ---------- years ---------- */
+
+/**
+ * The years a text may mean, as [earliest, latest] in the Gregorian calendar, or null when it
+ * holds none. Dates are free text: "1951", "12/3/1951", "١٣٧٠", "نحو 1900", "1950 أو 1951".
+ * hijri: which calendar a number without a sign is in.
+ */
+function years_(text, hijri) {
+  var s = latin_(text), from = Infinity, to = -Infinity, m, rough = /نحو|حوالي|حوالى|تقريبا|تقريب|قرابة|[~؟?]/g;
+  var alone = /^\d{1,2}$/.test(s.replace(rough, '').trim()); // "11" by itself is a year; in "12/3" it is a day
+  var find = /(?<!\d)(\d{1,4})(?!\d)\s*(ق\s*[.]?\s*)?(هـ|ه|م)?(?![\u0621-\u064A])/g;
+  while ((m = find.exec(s))) {
+    if (m[1].length < 3 && !m[3] && !alone) continue; // a day or a month
+    var y = m[2] && m[3] ? 1 - Number(m[1]) : Number(m[1]), first = y, last = y;
+    if (m[3] ? m[3] !== 'م' : hijri) { first = Math.floor(hijriStart_(y) - 0.01); last = Math.floor(hijriStart_(y + 1) + 0.01); }
+    from = Math.min(from, first); to = Math.max(to, last);
+  }
+  if (from > to) return null;
+  return s.search(rough) >= 0 ? [from - 10, to + 10] : [from, to];
+}
+/** When a Hijri year starts, as a Gregorian year with a fraction. Right to a few days. */
+function hijriStart_(h) { return 622.543 + (h - 1) * 0.970224; }
+
+/** What is known of a row's date from both its columns. differ: they cannot be the same date. */
+function date_(row, field) {
+  var g = years_(row[field], false), h = years_(row[field + 'Hijri'], true);
+  if (!g || !h) return { years: g || h };
+  var both = [Math.max(g[0], h[0]), Math.min(g[1], h[1])];
+  return both[0] <= both[1] ? { years: both } : { years: [Math.min(g[0], h[0]), Math.max(g[1], h[1])], differ: [g, h] };
+}
+
+/** A limit from the Settings tab: null when it is switched off, the usual one when the row is missing or is not a number. */
+function limit_(t, key) {
+  var r = find_(t, 'Settings', key), v = r ? latin_(r.value).trim() : null;
+  return v === '' ? null : /^\d+$/.test(v) ? Number(v) : UNLIKELY[key];
+}
+function latin_(s) { return String(s).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }); }
+
+/** Everything about the years that cannot be. Each has a key that holds the years too, so a change is judged only by what it adds. */
+function impossible_(t) {
+  var list = {}, by = {}, now = new Date(Date.now() + 864e5).getUTCFullYear(), most = {};
+  Object.keys(UNLIKELY).forEach(function (k) { most[k] = limit_(t, k); });
+  t.People.forEach(function (p) { by[p.id] = { id: p.id, born: date_(p, 'born').years, died: date_(p, 'died').years }; });
+  var add = function (code, person, a, b, limit) { list[[code, person, a, b].join('|')] = { code: code, person: person, limit: limit }; };
+  var before = function (a, b) { return a && b && a[1] < b[0]; };
+  /* Certain only: the least and the most years there can be between two dates. Null when one is unknown or they are the wrong way round. */
+  var age = function (born, then) { return born && then && then[1] > born[0] ? { least: then[0] - born[1], most: then[1] - born[0] } : null; };
+  var alive = function (x, then) {
+    var a = then && then[0] > now ? null : age(x && x.born, then); // a year to come has its own refusal
+    if (a && most.maxLife !== null && a.least > most.maxLife) add('lived_too_long', x.id, x.born, then, most.maxLife);
+    return a;
+  };
+  var agree = function (row, field, person) { var d = date_(row, field).differ; if (d) add('calendars_differ', person, field + row.id, d); };
+  t.People.forEach(function (row) {
+    agree(row, 'born', row.id); agree(row, 'died', row.id);
+    var p = by[row.id], father = by[row.father], mother = by[row.mother];
+    [p.born, p.died].forEach(function (y) { if (y && y[0] > now) add('year_in_future', p.id, y); });
+    alive(p, p.died);
+    [father, mother].forEach(function (x) {
+      var a = alive(x, p.born); if (!a) return;
+      if (most.minParentAge !== null && a.most < most.minParentAge) add('parent_too_young', p.id, x.born, p.born, most.minParentAge);
+      if (x === mother && most.maxMotherAge !== null && a.least > most.maxMotherAge) add('mother_too_old', p.id, x.born, p.born, most.maxMotherAge);
+    });
+    if (before(p.died, p.born)) add('died_before_born', p.id, p.died, p.born);
+    [father, mother].forEach(function (x) { if (x && p.born && x.born && p.born[1] <= x.born[0]) add('born_before_parent', p.id, p.born, x.born); });
+    if (mother && before(mother.died, p.born)) add('born_after_mother', p.id, mother.died, p.born);
+    if (father && father.died && before([0, father.died[1] + 1], p.born)) add('born_after_father', p.id, father.died, p.born);
+  });
+  t.Marriages.forEach(function (m) {
+    agree(m, 'from', m.husband); agree(m, 'to', m.husband);
+    var from = date_(m, 'from').years, to = date_(m, 'to').years;
+    if (before(to, from)) add('marriage_ends_first', m.husband, to, from);
+    [by[m.husband], by[m.wife]].forEach(function (x) { var a = alive(x, from); if (a && most.minMarriageAge !== null && a.most < most.minMarriageAge) add('married_too_young', x.id, x.born, from, most.minMarriageAge); });
+    [from, to].forEach(function (y) {
+      if (y && y[0] > now) add('year_in_future', m.husband, y, m.wife);
+      [by[m.husband], by[m.wife]].forEach(function (x) {
+        if (before(y, x.born)) add('married_before_born', x.id, y, x.born);
+        if (before(x.died, y)) add('married_after_died', x.id, y, x.died);
+      });
+    });
+  });
+  return list;
+}
+
+/** Refuses a change that brings in an impossible year. One that was in the sheet already does not stop other work. */
+function refuseNew_(known, t) {
+  var now = impossible_(t);
+  Object.keys(now).forEach(function (k) { if (!Object.prototype.hasOwnProperty.call(known, k)) throw fail_(now[k].code, now[k].person, now[k].limit); });
+}
+
 /** Checks the result in memory first, then writes it and its history. Returns the change's number. */
 function apply_(puts, t, who, what) {
+  var undoing = puts.some(function (p) { return Object.prototype.hasOwnProperty.call(p, 'expect'); }), known = undoing ? null : impossible_(t);
   var steps = puts.map(function (p) {
     var old = find_(t, p.tab, p.key), before = old ? copy_(old) : null;
     if (Object.prototype.hasOwnProperty.call(p, 'expect') && pack_(p.tab, before) !== p.expect) throw fail_('changed_meanwhile', p.key);
@@ -287,6 +396,7 @@ function apply_(puts, t, who, what) {
     return { tab: p.tab, key: p.key, before: pack_(p.tab, before), after: pack_(p.tab, p.row), old: old, row: p.row };
   });
   validate_(t);
+  if (known) refuseNew_(known, t); // an undo only puts back what was accepted before
   var number = String(rows_('History').reduce(function (m, r) { return Math.max(m, Number(r.change) || 0); }, 0) + 1), when = new Date().toISOString();
   steps.filter(function (s) { return s.row; }).forEach(function (s) {
     if (s.old.row_) write_(s.tab, s.old.row_, s.old); else { s.old.row_ = append_(s.tab, s.old); }
@@ -317,20 +427,22 @@ function suggest_(req, who) {
     if (waiting_().filter(function (s) { return s.by === who.email; }).length >= LIMITS.waiting) throw fail_('too_many');
     apply_dry_(plan_(op, t), t);
     /* Only the parts plan_ reads are kept. */
-    var keep = {}; ['kind', 'person', 'relation', 'of', 'other', 'existing', 'from'].forEach(function (k) { if (op[k]) keep[k] = short_(op[k]); });
+    var keep = {}; ['kind', 'person', 'relation', 'of', 'other', 'existing', 'from', 'fromHijri'].forEach(function (k) { if (op[k]) keep[k] = short_(op[k]); });
     if (op.changes) keep.changes = clean_(op.changes, EDITABLE);
-    if (op.kind === 'edit') keep.before = clean_(op.before, EDITABLE);
+    if (op.kind === 'edit') keep.before = clean_(op.before, EDITABLE, true);
     var id = String(rows_('Suggestions').reduce(function (m, r) { return Math.max(m, Number(r.id) || 0); }, 0) + 1);
     append_('Suggestions', { id: id, when: new Date().toISOString(), by: who.email, op: JSON.stringify(keep), status: 'waiting', decidedBy: '', decidedAt: '' });
     return { suggestion: id };
   });
 }
 function apply_dry_(puts, t) {
+  var known = impossible_(t);
   puts.forEach(function (p) {
     var old = find_(t, p.tab, p.key);
     if (old) TABS[p.tab].forEach(function (f) { old[f] = p.row[f]; }); else t[p.tab].push(copy_(p.row));
   });
   validate_(t);
+  refuseNew_(known, t);
 }
 
 /** The waiting suggestions, each with the values the tree holds now for what it would change. */
@@ -408,9 +520,10 @@ function sheet_(tab) { return SpreadsheetApp.getActiveSpreadsheet().getSheetByNa
 function rows_(tab) {
   var s = sheet_(tab), f = TABS[tab];
   if (!s) throw fail_('not_set_up');
-  var n = s.getLastRow() - 1;
-  if (n < 1) return [];
-  return s.getRange(2, 1, n, f.length).getDisplayValues().map(function (r, i) {
+  /* The columns are read by their place, so a moved or older one must stop us before anything is read or written. */
+  var all = s.getRange(1, 1, Math.max(1, s.getLastRow()), f.length).getDisplayValues(), head = all.shift();
+  if (f.some(function (name, c) { return String(head[c]).trim() !== name; })) throw fail_('wrong_columns', undefined, tab);
+  return all.map(function (r, i) {
     var o = { row_: i + 2 }; f.forEach(function (name, c) { o[name] = String(r[c]); }); return o;
   }).filter(function (o) { return o[f[0]] !== ''; });
 }
@@ -436,7 +549,7 @@ function locked_(fn) {
   if (!lock.tryLock(20000)) throw fail_('busy');
   try { var r = fn(); SpreadsheetApp.flush(); return r; } finally { lock.releaseLock(); }
 }
-function fail_(code, person) { var e = new Error(code); e.code = code; e.person = person; return e; }
+function fail_(code, person, limit) { var e = new Error(code); e.code = code; e.person = person; e.limit = limit; return e; }
 
 /* ---------- the sheet's own menu, for the admin ---------- */
 
@@ -461,9 +574,12 @@ function setup() {
     var s = book.insertSheet(n, book.getSheets().length);
     s.getRange(1, 1, 1, TABS[n].length).setValues([TABS[n]]).setFontWeight('bold'); s.setFrozenRows(1);
   });
-  [['title', 'شجرة عائلة ' + family], ['family', family], ['root', '1'], ['public', 'no'], ['address', '']].forEach(function (r) { append_('Settings', { key: r[0], value: r[1] }); });
+  [['title', 'شجرة عائلة ' + family], ['family', family], ['root', '1'], ['public', 'no'], ['calendar', 'م'], ['address', '']]
+    .concat(Object.keys(UNLIKELY).map(function (k) { return [k, UNLIKELY[k]]; })).forEach(function (r) { append_('Settings', { key: r[0], value: r[1], note: NOTES[r[0]] }); });
   append_('People', { id: '1', name: name.slice(0, LIMITS.other), gender: 'm' });
   append_('Members', { email: tidyEmail_(Session.getEffectiveUser().getEmail()), role: 'admin' });
+  book.setActiveSheet(book.getSheetByName('ابدأ هنا') || book.getSheets()[0]); // each new tab had come to the front
+  SpreadsheetApp.flush();
   tell_('تم تجهيز الشجرة. الخطوة التالية: انشر البرنامج كما هو مكتوب في صفحة «ابدأ هنا»، ثم اختر «٢. ربط الموقع».');
 }
 
@@ -472,13 +588,22 @@ function connect() {
   var address = ask_('ربط الموقع', 'الصق عنوان تطبيق الويب (Web app URL). يبدأ بـ https://script.google.com وينتهي بـ /exec'); if (!address) return;
   if (!deployment_(address)) return tell_('هذا العنوان غير صحيح. انسخ العنوان الذي ينتهي بـ /exec من نافذة النشر.');
   var r = rows_('Settings').filter(function (s) { return s.key === 'address'; })[0];
-  if (r) { r.value = address; write_('Settings', r.row_, r); } else append_('Settings', { key: 'address', value: address });
+  if (r) { r.value = address; write_('Settings', r.row_, r); } else append_('Settings', { key: 'address', value: address, note: NOTES.address });
   SpreadsheetApp.flush(); showLink();
 }
 
 function showLink() {
   var id = sheet_('Settings') ? deployment_(setting_('address')) : '';
-  tell_(id ? 'رابط شجرتك، أرسله لمن تدعوهم من شاشة «الأعضاء» في الموقع:\n\n' + SITE + '#tree=' + id : 'اربط الموقع أولًا من «٢. ربط الموقع».');
+  if (!id) return tell_('اربط الموقع أولًا من «٢. ربط الموقع».');
+  var link = SITE + '#tree=' + id; // deployment_ lets only letters, digits, - and _ through, so this is safe inside the page below
+  SpreadsheetApp.getUi().showModalDialog(HtmlService.createHtmlOutput(
+    '<div dir="rtl" style="font:16px/1.6 Arial,sans-serif"><p style="margin-top:0">أرسله لمن تدعوهم من شاشة «الأعضاء» في الموقع.</p>' +
+    '<p dir="ltr" style="overflow-wrap:anywhere"><a id="link" target="_blank" rel="noopener" href="' + link + '">' + link + '</a></p>' +
+    '<button id="copy" style="font:inherit;padding:5px 16px;cursor:pointer">نسخ الرابط</button> <span id="done" role="status"></span></div>' +
+    '<script>document.getElementById("copy").onclick = function () {' +
+    ' getSelection().selectAllChildren(document.getElementById("link"));' +
+    ' document.getElementById("done").textContent = document.execCommand("copy") ? "نُسخ الرابط" : "تعذر النسخ. الرابط محدد، فاضغط Ctrl+C"; };</script>'
+  ).setWidth(520).setHeight(230), 'رابط شجرتك');
 }
 
 /** Run by the site's owner, in the template sheet only: writes the page that tells an admin what to do. Run again, it renews that page. */

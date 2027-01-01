@@ -8,7 +8,7 @@ export const digits = s => String(s).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧�
 
 /**
  * @param data { title, family, root, people: [{ id, name, gender, father, mother, ... }],
- *               marriages: [{ husband, wife, from, to, note }] }
+ *               marriages: [{ husband, wife, from, fromHijri, to, toHijri, note }] }
  * Throws an Error with a .code and the .person it concerns when the data cannot be drawn.
  */
 export function createFamily(data) {
@@ -46,7 +46,7 @@ export function createFamily(data) {
     const other = c => c.father === String(id) ? c.mother : c.father;
     const list = marriages.filter(m => m.husband === String(id) || m.wife === String(id)).map(m => {
       const spouse = m.husband === String(id) ? m.wife : m.husband;
-      return { id: m.id || '', husband: m.husband, wife: m.wife, spouse: get(spouse), from: m.from, to: m.to, note: m.note, children: own.filter(c => other(c) === spouse) };
+      return { id: m.id || '', husband: m.husband, wife: m.wife, spouse: get(spouse), from: m.from, fromHijri: m.fromHijri, to: m.to, toHijri: m.toHijri, note: m.note, children: own.filter(c => other(c) === spouse) };
     });
     const alone = own.filter(c => !other(c));
     if (alone.length) list.push({ spouse: null, children: alone });

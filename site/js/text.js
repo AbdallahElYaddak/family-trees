@@ -34,8 +34,10 @@ const WORDS = {
     inviteNote: 'لا تُرسل الدعوة رسالة. أرسل هذا الرابط بنفسك، ولن يفتح الشجرة إلا لمن أضفته هنا:', copyLink: 'نسخ الرابط', copied: 'نُسخ الرابط', copyByHand: 'تعذر النسخ، فانسخ الرابط المحدد بنفسك',
     undo: 'تراجع عن هذا التغيير', undoDone: 'تم التراجع', undoneBy: n => `تم التراجع عنه في التغيير ${n}`, suggestedBy: email => `اقتراح من ${whole(email)}`, marriage: 'زواج', firstAncestor: 'الجد الأكبر للشجرة',
     changes: { add: 'إضافة', edit: 'تعديل', delete: 'حذف', marriage: 'تعديل زواج', unmarry: 'حذف زواج', member: 'الأعضاء', undo: 'تراجع عن التغيير', suggestion: 'موافقة على اقتراح' },
-    field: { name: 'الاسم الأول', surname: 'اسم العائلة إن كان مختلفًا', gender: 'الجنس', born: 'الميلاد', died: 'الوفاة', place: 'المكان', work: 'العمل', bio: 'نبذة', unsure: 'اسم غير مؤكد', hint: 'ملاحظة على الاسم',
-      father: 'الأب', mother: 'الأم', husband: 'الزوج', wife: 'الزوجة', from: 'سنة الزواج', to: 'نهاية الزواج', note: 'ملاحظة', other: 'الوالد الآخر', existing: 'الشخص', role: 'الدور', value: 'القيمة' },
+    field: { name: 'الاسم الأول', surname: 'اسم العائلة إن كان مختلفًا', gender: 'الجنس', born: 'الميلاد (م)', bornHijri: 'الميلاد (هـ)', died: 'الوفاة (م)', diedHijri: 'الوفاة (هـ)', place: 'المكان', work: 'العمل', bio: 'نبذة', unsure: 'اسم غير مؤكد', hint: 'ملاحظة على الاسم',
+      father: 'الأب', mother: 'الأم', husband: 'الزوج', wife: 'الزوجة', from: 'سنة الزواج (م)', fromHijri: 'سنة الزواج (هـ)', to: 'نهاية الزواج (م)', toHijri: 'نهاية الزواج (هـ)', note: 'ملاحظة', other: 'الوالد الآخر', existing: 'الشخص', role: 'الدور', value: 'القيمة' },
+    date: { born: 'الميلاد', died: 'الوفاة', from: 'سنة الزواج', to: 'نهاية الزواج' }, calendar: 'التقويم', calendars: { g: { sign: 'م', name: 'ميلادي' }, h: { sign: 'هـ', name: 'هجري' } },
+    roughly: date => `${date} تقريبًا`, original: date => `الأصل: ${date}`, hijri: 'صحح السنوات، واكتب السنة الهجرية في خانة «هـ».',
     /* Why something was refused, in words. nameOf: a person's name from their number. */
     refused: (e, nameOf) => ({
       offline: 'تعذر الاتصال. تحقق من الإنترنت ثم أعد المحاولة.', no_answer: 'انقطع الاتصال قبل وصول الرد. اضغط «تحديث» لترى هل تم التغيير قبل أن تعيده.',
@@ -46,10 +48,19 @@ const WORDS = {
       no_such_person: 'هذا الشخص لم يعد في الشجرة.', no_such_father: 'الأب المحدد غير صحيح: يجب أن يكون رجلًا موجودًا في الشجرة.', no_such_mother: 'الأم المحددة غير صحيحة: يجب أن تكون امرأة موجودة في الشجرة.',
       parent_loop: 'لا يصح ذلك: سيصبح شخص جدًا لنفسه.', has_children: 'لا يمكن الحذف: له أبناء في الشجرة.', is_root: 'لا يمكن حذف الجد الأكبر للشجرة.', has_parent: 'هذا الوالد مسجل من قبل.',
       already_married: 'هذا الزواج مسجل من قبل.', bad_marriage: 'هذا الزواج غير صحيح.', no_such_marriage: 'هذا الزواج لم يعد مسجلًا.', marriage_has_children: 'لا يمكن حذف الزواج: لهما أبناء في الشجرة. صحح والدي الأبناء أولًا.', too_many: 'لديك 50 اقتراحًا تنتظر الموافقة. انتظر مراجعتها أولًا.', not_waiting: 'عولج هذا من قبل.',
+      lived_too_long: `العمر بحسب هذه السنوات أكثر من ${years(e.limit)}${e.person && nameOf ? ` (${nameOf(e.person)})` : ''}. ${t.hijri}`, married_too_young: `عمر أحد الزوجين عند الزواج أقل من ${years(e.limit)}. ${t.hijri}`,
+      parent_too_young: `عمر أحد الوالدين عند ميلاد الابن أو الابنة أقل من ${years(e.limit)}. ${t.hijri}`, mother_too_old: `عمر الأم عند ميلاد الابن أو الابنة أكثر من ${years(e.limit)}. ${t.hijri}`,
+      died_before_born: `سنة الوفاة قبل سنة الميلاد. ${t.hijri}`, married_before_born: `سنة الزواج قبل ميلاد أحد الزوجين. ${t.hijri}`, married_after_died: `سنة الزواج أو نهايته بعد وفاة أحد الزوجين. ${t.hijri}`,
+      marriage_ends_first: `نهاية الزواج قبل بدايته. ${t.hijri}`, born_before_parent: `سنة ميلاد الابن أو الابنة ليست بعد ميلاد الوالدين. ${t.hijri}`, born_after_mother: `سنة ميلاد الابن أو الابنة بعد وفاة الأم. ${t.hijri}`,
+      born_after_father: `سنة ميلاد الابن أو الابنة بعد وفاة الأب بأكثر من سنة. ${t.hijri}`, year_in_future: `هذه السنة لم تأتِ بعد. ${t.hijri}`,
+      calendars_differ: 'التاريخ الميلادي والتاريخ الهجري لا يتفقان. صحح أحدهما، أو اترك خانة منهما فارغة.', wrong_calendar: 'اكتب السنة الهجرية في خانة «هـ»، والسنة الميلادية في خانة «م».',
+      wrong_columns: `أعمدة الصفحة ${e.limit} في ورقة المشرف ليست كما يتوقعها الموقع، فلم يُقرأ منها شيء. على المشرف إعادة عناوين الأعمدة وترتيبها كما كانت.`,
       duplicate_id: `في الورقة شخصان بالرقم نفسه: ${e.person}. على المشرف تصحيح أحدهما في الورقة.`,
       last_admin: 'يجب أن يبقى للشجرة مشرف واحد على الأقل.', bad_email: 'البريد الإلكتروني غير صحيح.' })[e.code] || 'حدث خطأ، ولم يُنفذ الطلب.'
   }
 };
+/** A number of years in words: 10 سنوات, 120 سنة. */
+export const years = n => n === 1 ? 'سنة' : n === 2 ? 'سنتين' : `${n} ${n % 100 >= 3 && n % 100 <= 10 ? 'سنوات' : 'سنة'}`;
 /** Keeps an email or a date in one piece inside Arabic text. */
 export const whole = s => `\u2068${s}\u2069`;
 export const lang = 'ar';
