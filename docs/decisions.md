@@ -59,7 +59,7 @@ Agreed with the project's owner on 2027-01-01.
 | Merging | Into a tree the person manages, from another of their trees: a list of proposed edits, and nothing changes before they approve. Deletions are never proposed |
 | The list | Three groups with a tick for each line and one for the whole group: new people, missing details, and different values. Blanks are ticked already; where both trees have a value, the person's own stays unless they choose the other. Photos are treated the same way |
 | New people | Added under their fathers. Refusing a father leaves out his children, and the list says so |
-| Trees made apart | Pairs are suggested by name and father's name, and the person confirms each. Anyone not confirmed is a new person |
+| Trees made apart | Pairs are suggested by name and father's name, and the person confirms each. Anyone not confirmed is a new person. Two people can also be linked by hand |
 | Undoing a merge | A whole merge is one change in the history, undone at once if nothing it touched has changed since |
 | Spouses switch | In the diagram only; the olive tree always shows the person's spouses |
 | Order | Photos first, then cloning |
