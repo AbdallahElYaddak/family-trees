@@ -16,7 +16,7 @@ export function editOp(p, values) {
  * dialog, body: the box. family(): the tree now. role(): 'admin' or 'member'. call(action, more): asks the script.
  * done(tree): shows a new tree. link: the tree's address, to send to relatives.
  */
-export function createEditor({ dialog, body, family, role, call, done, say, link }) {
+export function createEditor({ dialog, body, family, role, call, done, say, link, outdated }) {
   const suggesting = () => role() !== 'admin';
   const nameOf = id => { const p = family().get(id); return p ? fullName(family(), p) : `${t.number} ${id}`; };
 
@@ -166,6 +166,7 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
     box.append(el('p', 'quiet', t.loading)); open(t.manage, tabs, error, box);
     let data; try { data = await call(name); } catch (e) { if (box.isConnected) { box.textContent = ''; if (e.code !== 'closed') error.textContent = t.refused(e, nameOf); } return; }
     if (!box.isConnected) return; // another list was opened meanwhile
+    if (outdated()) tabs.after(el('p', 'outdated', t.outdated()));
     box.textContent = ''; ({ suggestions, members, history })[name](data, box, error);
   }
 
@@ -209,6 +210,7 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
       if (what === 'suggestion') c.append(el('p', 'quiet', t.suggestedBy(h.what.split(' by ')[1])));
       for (const r of h.rows) { const x = r.after || r.before; c.append(el('p', '', r.tab === 'People' ? x.name : r.tab === 'Members' ? x.email : r.tab === 'Marriages' ? t.marriage : t.firstAncestor), differences(r.before, r.after)); }
       if (h.undone) c.append(el('p', 'quiet', t.undoneBy(h.undone)));
+      else if (h.newer) c.append(el('p', 'quiet', t.newerChange(h.newer)));
       else foot.append(button(t.undo, '', e => run(e.target, error, async () => { const r = await call('undo', { change: h.change }); done(r.tree); box.textContent = ''; history(r.history, box, error); say(t.undoDone); })));
       c.append(foot); box.append(c);
     }

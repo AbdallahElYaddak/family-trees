@@ -30,6 +30,7 @@ node scripts/mutate-sheet.js  takes each check out of the sheet's script and see
 | `site/js/session.js` | Signing in, asking a tree's script, and the copy kept on the device |
 | `site/js/editor.js` | Forms, suggestions, members and history |
 | `site/js/config.js` | The site's Google client |
+| `site/js/version.js` | The version of the sheet's script this site was made with. Raise it here and in `sheet/Code.gs` with every change to the script; a test checks it. An admin whose copy is older is told in «إدارة» |
 | `sheet/` | The script inside each admin's private sheet, and the permissions it asks for |
 | `site/js/text.js` | Every word on the page, ready for a second language |
 | `site/data/sample.json` | The made-up family |

@@ -1,4 +1,5 @@
 // The page: picks a theme, moves around the drawing, and opens people.
+import { SCRIPT } from './version.js';
 import { createFamily } from './model.js';
 import { drawDiagram } from './diagram.js';
 import { drawOlive, loadOlive } from './olive.js';
@@ -232,7 +233,7 @@ if (!tree) {
 } else if (!goodTree(tree)) $('chosen').textContent = t.badLink;
 else {
   session = createSession(tree, { signIn });
-  editor = createEditor({ dialog: $('panel'), body: $('panel-body'), family: () => family, role: () => role, say, link: `${location.origin}${location.pathname}#tree=${tree}`,
+  editor = createEditor({ dialog: $('panel'), body: $('panel-body'), family: () => family, role: () => role, say, outdated: () => session.script() < SCRIPT, link: `${location.origin}${location.pathname}#tree=${tree}`,
     call: (action, more) => session.call(action, more), done: data => { turn++; $('refresh').disabled = false; $('refresh').textContent = t.refresh; accepted(data); } });
   document.title = t.private; const copy = session.copy();
   if (copy) { await show(copy.data); if (copy.email && !session.token()) session.googleButton($('google'), enter, true).catch(() => { /* the refresh below says what is wrong */ }); }
