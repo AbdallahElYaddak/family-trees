@@ -58,3 +58,5 @@ Agreed with the project's owner on 2027-01-01.
 
 - Each person links to both a father and a mother.
 - A person can have several marriages.
+- Everyone a person married is shown, with or without children. A child whose other parent is not
+  recorded is not shown as the child of one of them. The diagram has a switch for husbands and wives.

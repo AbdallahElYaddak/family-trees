@@ -53,6 +53,9 @@ export function createFamily(data) {
     return list;
   }
 
+  /** Everyone this person married, each once. */
+  const spouses = id => [...new Set(families(id).filter(m => m.spouse).map(m => m.spouse.id))];
+
   /** Full brothers and sisters first, then those who share one parent. */
   function siblings(id) {
     const p = get(id), seen = new Map();
@@ -82,7 +85,7 @@ export function createFamily(data) {
       .sort((a, b) => rank(a) - rank(b));
   }
 
-  return { title: data.title, family: data.family || '', people, root, nodes, marriages, get, families, siblings, fathers, search,
+  return { title: data.title, family: data.family || '', people, root, nodes, marriages, get, families, spouses, siblings, fathers, search,
     children: id => children.get(String(id)) || [], node: id => nodes.get(String(id)) };
 }
 
