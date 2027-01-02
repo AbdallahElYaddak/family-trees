@@ -5,6 +5,7 @@ import { editOp } from '../site/js/editor.js';
 import { frame, smallest } from '../site/js/crop.js';
 import { treeIn } from '../site/js/clone.js';
 import { createFaces } from '../site/js/faces.js';
+import { readList, writeList, callLink, whatsappLink, safeLink, siteName, wholeLink } from '../site/js/contact.js';
 import { convert, dateIn } from '../site/js/dates.js';
 import { claims, goodTree } from '../site/js/session.js';
 import { CLIENT_ID } from '../site/js/config.js';
@@ -15,6 +16,11 @@ test('an edit holds only what changed, and the value it replaces', () => {
   const p = { id: '5', name: 'أحمد', bio: 'سطر\nسطر' };
   assert.deepEqual(editOp(p, { name: ' يونس ', bio: 'سطر\nسطر', born: '', place: 'x' }), { kind: 'edit', person: '5', changes: { name: 'يونس', place: 'x' }, before: { name: 'أحمد', place: '' } });
   assert.equal(editOp(p, { name: 'أحمد', born: '' }), null);
+});
+test('phones and links are read, written and opened safely', () => {
+  const list = readList('+20 100 123 4567 | جوال\n\n0100 1234567'); assert.deepEqual(list, [{ value: '+20 100 123 4567', label: 'جوال' }, { value: '0100 1234567', label: '' }]); assert.equal(writeList([...list, { value: ' ', label: 'x' }]), '+20 100 123 4567 | جوال\n0100 1234567'); assert.equal(writeList([{ value: '1234', label: 'a|b' }]), '1234 | a b'); assert.deepEqual(readList(undefined), []);
+  assert.equal(callLink('٠١٠٠ 123-4567'), 'tel:01001234567'); for (const s of ['اسأل أخاه', 'x+123', '']) assert.equal(callLink(s), ''); assert.equal(whatsappLink('+20 (100) 123-4567'), 'https://wa.me/201001234567'); assert.equal(whatsappLink('0020 1001234567'), 'https://wa.me/201001234567'); assert.equal(whatsappLink('0100 1234567'), '');
+  for (const s of ['javascript:alert(1)', 'data:text/html,x', 'x', '']) assert.equal(safeLink(s), ''); assert.equal(safeLink('https://x.test/a'), 'https://x.test/a'); assert.equal(siteName('https://www.x.test/a'), 'x.test'); assert.deepEqual(['x.test/a', ' https://x.test ', 'javascript:x', ''].map(wholeLink), ['https://x.test/a', 'https://x.test', 'javascript:x', '']);
 });
 test('years are counted in words as Arabic does', () => {
   assert.deepEqual([1, 2, 3, 10, 12, 60, 103, 120].map(years), ['سنة', 'سنتين', '3 سنوات', '10 سنوات', '12 سنة', '60 سنة', '103 سنوات', '120 سنة']);

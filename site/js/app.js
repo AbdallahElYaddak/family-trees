@@ -187,10 +187,10 @@ let wait; addEventListener('resize', () => { clearTimeout(wait); wait = setTimeo
 
 /* ---------- showing a tree ---------- */
 
-let shown = '', role = '', photos = false, smalls = false, cloning = '', editor = null, session = null;
+let shown = '', role = '', photos = false, smalls = false, contact = false, cloning = '', clonePhones = false, editor = null, session = null;
 async function use(data) {
   const text = JSON.stringify(data); if (text === shown) return;
-  family = createFamily(data); shown = text; photos = Boolean(data.photos); smalls = Boolean(data.smalls); cloning = tree && data.clone || ''; role = tree ? data.role || '' : ''; document.title = $('title').textContent = family.title; showCalendar(chosenCalendar() || (data.calendar === 'h' ? 'h' : 'g'));
+  family = createFamily(data); shown = text; photos = Boolean(data.photos); smalls = Boolean(data.smalls); contact = Boolean(data.contact); clonePhones = Boolean(data.clonePhones); cloning = tree && data.clone || ''; role = tree ? data.role || '' : ''; document.title = $('title').textContent = family.title; showCalendar(chosenCalendar() || (data.calendar === 'h' ? 'h' : 'g'));
   if (!family.node(focus)) focus = family.root.id; if (!family.get(sel)) sel = ''; folded = new Set([...folded].filter(id => family.node(id)));
   if (drawn) { draw(); if (theme === 'olive') fit(); } else await setTheme('olive');
   showProfile(true);
@@ -255,7 +255,7 @@ if (!tree) {
 } else if (!goodTree(tree)) $('chosen').textContent = t.badLink;
 else {
   session = createSession(tree, { signIn });
-  editor = createEditor({ dialog: $('panel'), body: $('panel-body'), family: () => family, role: () => role, say, picture, tree, photos: () => photos, cloning: () => cloning, outdated: () => session.script() < SCRIPT, link: `${location.origin}${location.pathname}#tree=${tree}`,
+  editor = createEditor({ dialog: $('panel'), body: $('panel-body'), family: () => family, role: () => role, say, picture, tree, photos: () => photos, contact: () => contact, clonePhones: () => clonePhones, cloning: () => cloning, outdated: () => session.script() < SCRIPT, link: `${location.origin}${location.pathname}#tree=${tree}`,
     call: (action, more) => session.call(action, more), done: data => { turn++; $('refresh').disabled = false; $('refresh').textContent = t.refresh; accepted(data); } });
   document.title = t.private; const copy = session.copy();
   if (copy) { await show(copy.data); if (copy.email && !session.token()) session.googleButton($('google'), enter, true).catch(() => { /* the refresh below says what is wrong */ }); }

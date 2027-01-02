@@ -81,7 +81,7 @@ export function createFamily(data) {
     const rank = p => { const n = norm(p.name); return n === q ? 0 : n.startsWith(q) ? 1 : 2; };
     return [...people.values()]
       .filter(p => norm(fathers(p.id).map(x => x.name).join('')).startsWith(q)
-        || norm(p.name + (p.surname || '')).startsWith(q))
+        || norm(p.name + (p.surname || '')).startsWith(q) || norm(p.nickname || '').startsWith(q))
       .sort((a, b) => rank(a) - rank(b));
   }
 
