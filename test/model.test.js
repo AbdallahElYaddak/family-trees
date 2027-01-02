@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
+import { groupsOf } from '../site/js/olive.js';
 import { createFamily } from '../site/js/model.js';
 
 const P = (id, name, gender, father, mother, more) => ({ id, name, gender, father, mother, ...more });
@@ -58,4 +59,14 @@ test('the made-up family is complete, and its pictures exist', () => {
   assert.ok(f.nodes.size > 35);
   assert.ok([...f.people.values()].every(p => p.name && /^[mf]$/.test(p.gender)));
   for (const p of f.people.values()) for (const ph of p.photos || []) assert.ok(existsSync(new URL(ph.src, site)), ph.src);
+});
+test('the olive tree has a place for everyone someone married, and for children whose mother is not recorded', () => {
+  const see = (children, wives) => {
+    const f = createFamily({ root: 1, people: [{ id: 1, name: 'سالم', gender: 'm' }, ...[2, 3, 4].map(id => ({ id, name: `زوجة ${id}`, gender: 'f' })), ...children.map((mother, i) => ({ id: 10 + i, name: 'x', gender: 'm', father: 1, mother }))], marriages: wives.map(wife => ({ husband: 1, wife })) });
+    const r = groupsOf(f.node(1), f.spouses(1)); return [r.names.join(), r.groups.map(g => `${g.m}:${g.ks.length}`).join()];
+  };
+  assert.deepEqual(see([2, 2], [2]), ['2', '']); assert.deepEqual(see([], [3]), ['3', '']); assert.deepEqual(see(['', ''], []), ['', '']);
+  assert.deepEqual(see([2], [3, 2]), ['2,3', '2:1,3:0']); assert.deepEqual(see([], [3, 4]), ['3,4', '3:0,4:0']);
+  assert.deepEqual(see([2, ''], [2]), ['2', '2:1,:1']); assert.deepEqual(see([''], [2]), ['2', '2:0,:1']);
+  assert.deepEqual(see([2, '', 3], []), ['2,3', '2:1,3:1,:1']); assert.deepEqual(see([2, ''], [2, 4, 4]), ['2,4', '2:1,4:0,:1']);
 });

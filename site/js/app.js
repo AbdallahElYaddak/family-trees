@@ -13,6 +13,7 @@ import { t } from './text.js';
 const $ = id => document.getElementById(id), map = $('map');
 const smallScreen = /Android|iPhone|iPad/i.test(navigator.userAgent);
 let family, theme = 'olive', focus = '', sel = '', folded = new Set(), drawn = null, V = { x: 0, y: 0, k: 1 }, printing = false;
+let couples = false; try { couples = localStorage.getItem('couples') === 'yes'; } catch { /* blocked */ }
 
 /* ---------- drawing ---------- */
 
@@ -23,14 +24,17 @@ function texts(f) {
 }
 function draw() {
   const f = family.node(focus);
-  drawn = theme === 'olive' ? drawOlive({ map, f, nameOf: other, texts, small_screen: smallScreen }) : drawDiagram({ map, family, folded });
+  drawn = theme === 'olive' ? drawOlive({ map, f, nameOf: other, texts, small_screen: smallScreen, spouses: family.spouses(f.i), unknown: t.nobody }) : drawDiagram({ map, family, folded, couples });
   $('up').hidden = $('top').hidden = theme !== 'olive' || !f.p;
+  $('couples').hidden = theme !== 'diagram'; $('alone').setAttribute('aria-pressed', !couples); $('married').setAttribute('aria-pressed', couples);
   $('olive').setAttribute('aria-pressed', theme === 'olive'); $('diagram').setAttribute('aria-pressed', theme === 'diagram');
   mark(); view();
 }
+/** Children, or a marriage without any: then the olive tree has something to show. */
+const hasBranch = n => Boolean(n) && (n.k.length > 0 || family.families(n.i).some(m => !m.children.length));
 async function setTheme(next, id) {
   if (next === 'olive') {
-    if (id && family.node(id)?.k.length) focus = id;
+    if (id && hasBranch(family.node(id))) focus = id;
     say(t.drawing);
     try { await loadOlive(); } catch { next = 'diagram'; say(t.oliveFailed); }
     await new Promise(r => setTimeout(r, 30));
@@ -82,7 +86,7 @@ function mark() {
   if (!p) { const s = document.createElement('span'); s.className = 'quiet'; s.textContent = `${t.hint} ${t.people(family.people.size)}`; bar.append(s); return; }
   map.querySelectorAll(`.n[data-i="${CSS.escape(p.id)}"]`).forEach(e => e.classList.add('sel'));
   const s = document.createElement('strong'); s.textContent = fullName(family, p); bar.append(s, button(t.profile, 'main', () => openProfile(p.id))); if (!n) return;
-  if (n.k.length && !(theme === 'olive' && n.i === focus)) bar.append(button(t.branch, '', () => setTheme('olive', n.i)));
+  if (hasBranch(n) && !(theme === 'olive' && n.i === focus)) bar.append(button(t.branch, '', () => setTheme('olive', n.i)));
   if (theme === 'diagram' && n.k.length && n.p) bar.append(button(folded.has(n.i) ? t.unfold(n.size - 1) : t.fold, '', () => { folded.has(n.i) ? folded.delete(n.i) : folded.add(n.i); draw(); }));
 }
 
@@ -147,10 +151,11 @@ addEventListener('pointerdown', e => { if (!e.target.closest('.search')) $('foun
 
 let timer; const hush = () => $('toast').classList.remove('on');
 function say(s) { $('toast').textContent = s; $('toast').classList.add('on'); clearTimeout(timer); timer = setTimeout(hush, 4500); }
-for (const [id, word] of Object.entries({ olive: t.olive, diagram: t.diagram, fit: t.fit, up: t.up, top: t.top, numbers: t.hideNumbers, pdf: t.pdf, print: t.print })) $(id).textContent = word;
-$('zoomIn').ariaLabel = t.zoomIn; $('zoomOut').ariaLabel = t.zoomOut; $('find').placeholder = $('find').ariaLabel = t.search; $('themes').ariaLabel = t.theme;
+for (const [id, word] of Object.entries({ olive: t.olive, diagram: t.diagram, alone: t.alone, married: t.withSpouses, fit: t.fit, up: t.up, top: t.top, numbers: t.hideNumbers, pdf: t.pdf, print: t.print })) $(id).textContent = word;
+$('zoomIn').ariaLabel = t.zoomIn; $('zoomOut').ariaLabel = t.zoomOut; $('find').placeholder = $('find').ariaLabel = t.search; $('themes').ariaLabel = t.theme; $('couples').ariaLabel = t.couples;
 document.documentElement.dir = t.dir;
 $('olive').onclick = () => setTheme('olive', sel); $('diagram').onclick = () => setTheme('diagram');
+for (const [id, on] of [['alone', false], ['married', true]]) $(id).onclick = () => { couples = on; try { localStorage.setItem('couples', on ? 'yes' : 'no'); } catch { /* blocked: it holds until the page is closed */ } draw(); fit(); };
 $('zoomIn').onclick = () => zoom(1.4); $('zoomOut').onclick = () => zoom(1 / 1.4);
 $('fit').onclick = () => { if (theme === 'diagram' && folded.size) { folded.clear(); draw(); } fit(); };
 $('up').onclick = () => setTheme('olive', family.node(focus).p); $('top').onclick = () => setTheme('olive', family.root.id);

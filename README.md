@@ -83,7 +83,11 @@ files and are not held to the unlikely limits.
   profile, but no place of their own in the tree.
 - When two cousins marry, their children are drawn once, under the father. Both parents'
   profiles list them.
-- In the olive tree, children are grouped by their other parent when there is more than one.
+- The olive tree shows everyone the person married, with or without children. Children are
+  grouped by their other parent when there is more than one, and those whose other parent is
+  not recorded get a circle of their own.
+- The diagram shows descendants only, or with everyone they married. The switch is each
+  person's own choice, kept on their device.
 - A couple known only from their children is shown as married. Recording the marriage adds
   its years and a note.
 - In the diagram, an oval marks a line that passes through a woman, and a dashed edge an

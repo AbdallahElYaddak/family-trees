@@ -18,17 +18,28 @@ export function loadOlive() {
 }
 
 /**
+ * The children of node f by their other parent, and a group without children for everyone else f married.
+ * m is '' for children whose other parent is not recorded. names has one entry, and groups none, when one trunk is enough.
+ */
+export function groupsOf(f, spouses) {
+  const names = [...new Set([...f.k.map(k => k.mo), ...spouses].filter(Boolean))], unknown = f.k.filter(k => !k.mo);
+  if (names.length + (unknown.length ? 1 : 0) < 2) return { names, groups: [] };
+  return { names, groups: [...names.map(m => ({ m, ks: f.k.filter(k => k.mo === m) })), ...(unknown.length ? [{ m: '', ks: unknown }] : [])] };
+}
+
+/**
  * Draws the tree of node f into the svg.
  * nameOf(id): first name of a person; texts(f): { title, full } for the plaque and the ribbon.
+ * spouses: the ids of everyone f married; unknown: the words for a parent who is not recorded.
  */
-export function drawOlive({ map, f, nameOf, texts, small_screen }) {
+export function drawOlive({ map, f, nameOf, texts, small_screen, spouses = [], unknown = '' }) {
  let seed=f.i*97+13;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
  map.textContent='';const g=mk('g',{},map);
  /* توزيع الأبناء على الجانبين، وحسب الأم إن سُجلت */
  const PER=7,rowH=k=>Math.max(k.k.length?126:104,Math.ceil(k.k.length/PER)*84+42);
- const names=[...new Set(f.k.map(k=>k.mo).filter(Boolean))],otherName=m=>m?nameOf(m):'',groups=names.length>1?names.map(m=>({m,ks:f.k.filter(k=>k.mo===m)})):[];
- const free=names.length>1?f.k.filter(k=>!k.mo):f.k,sd={1:[],[-1]:[]},H={1:0,[-1]:0},hs=a=>a.reduce((s,k)=>s+rowH(k),0);
- groups.sort((a,b)=>hs(b.ks)-hs(a.ks)).forEach(q=>{const s=H[1]<=H[-1]?1:-1;sd[s].push(q);H[s]+=hs(q.ks)});
+ const {names,groups}=groupsOf(f,spouses),otherName=m=>m?nameOf(m):unknown;
+ const free=groups.length?[]:f.k,sd={1:[],[-1]:[]},H={1:0,[-1]:0},W={1:0,[-1]:0},hs=a=>a.reduce((s,k)=>s+rowH(k),0);
+ groups.sort((a,b)=>hs(b.ks)-hs(a.ks)).forEach(q=>{let s=W[1]<=W[-1]?1:-1;if(sd[s].length>=Math.ceil(groups.length/2))s=-s;sd[s].push(q);q.h=q.ks.length||!H[s]?0:130;/* مكان لميدالية بلا أبناء تحت أبناء غيرها */H[s]+=hs(q.ks)+q.h;W[s]+=Math.max(60,hs(q.ks))});
  const extra={1:[],[-1]:[]};const half=hs(free)/2;let ac=0;
  free.forEach(k=>{let s;if(groups.length)s=H[1]<=H[-1]?1:-1;else{s=ac+rowH(k)/2<=half?1:-1;ac+=rowH(k)}extra[s].push(k);H[s]+=rowH(k)});
  [1,-1].forEach(s=>{if(!extra[s].length)return;const q=sd[s][sd[s].length-1];if(q)q.ks=[...q.ks,...extra[s]];else sd[s].push({m:'',ks:extra[s]})});
@@ -38,10 +49,12 @@ export function drawOlive({ map, f, nameOf, texts, small_screen }) {
  const bz=(p,t)=>{const u=1-t;return[0,1].map(i=>u*u*u*p[0][i]+3*u*u*t*p[1][i]+3*u*t*t*p[2][i]+t*t*t*p[3][i])};
  const at=(p,t)=>{const c=bz(p,t),a=bz(p,Math.max(0,t-.02)),b=bz(p,Math.min(1,t+.02));return{x:c[0],y:c[1],a:Math.atan2(b[1]-a[1],b[0]-a[0])}};
  let ext=560;const limbs=[],leaves=[],PT=[],hubs=[],small=[];
- [1,-1].forEach(s=>{const gs=sd[s];let y=TOP+(HT-H[s])/2;const R=gs.reduce((a,q)=>a+q.ks.length,0);let ix=0;
-  gs.forEach((q,gi)=>{const hub=one?[0,ty(384)]:gi?[s*165*ks,Math.min(ty(600),ty(384)+gi*150*ks)]:[s*117.5*ks,ty(384)];
-   if(!one){hubs.push([q.m,hub]);if(gi)limbs.push([[[0,ty(520)],[s*50*ks,ty(500)],[hub[0]-s*60*ks,hub[1]+10],hub],34*S,26*S])}
-   q.ks.forEach(k=>{const h=rowH(k),t=(ix+++.5)/R,w=Math.sin(PI*t),p=[s*(one?(188+58*w)*K*XS:117.5*ks+(112+46*w)*K*XS),y+h/2];y+=h;PT.push([k,p,s]);
+ [1,-1].forEach(s=>{const gs=sd[s];let y=TOP+(HT-H[s])/2;const gap=Math.min(150,216/Math.max(1,gs.length-1)),far=gs.length>3?97*ks:0;/* أكثر من ثلاث ميداليات في جانب: صفان */const low=i=>[165*ks+(i%2?far:0),Math.min(ty(600),ty(384)+i*gap*ks)],clear=(x,yy)=>gs.reduce((a,_,i)=>{const[hx,hy]=low(i),r=50*ks+62,d=Math.abs(yy-hy);return i&&d<r?Math.max(a,hx+Math.sqrt(r*r-d*d)):a},x);/* لا يقع ابن على ميدالية */const R=gs.reduce((a,q)=>a+q.ks.length,0);let ix=0;
+  gs.forEach((q,gi)=>{const hub=one?[0,ty(384)]:gi?[s*low(gi)[0],low(gi)[1]]:[s*117.5*ks,ty(384)];
+   if(!one){hubs.push([q.m,hub,q.ks.length]);ext=Math.max(ext,Math.abs(hub[0])+100*ks);
+    y+=q.h;if(!q.ks.length){const[x,yy]=hub;for(const a of[-.6,.05,.7])limbs.push([[[x+s*44*ks,yy],[x+s*56*ks,yy],[x+s*62*ks,yy+a*10*ks],[x+s*72*ks,yy+a*22*ks]],4*S,2*S]),leaves.push(['l'+(1+(rnd()*6|0)),x+s*68*ks,yy+a*18*ks,(s>0?0:PI)+s*a,ks,s])}
+    if(gi)limbs.push([[[0,ty(520)],[s*50*ks,ty(500)],[hub[0]-s*60*ks,hub[1]+10],hub],34*S,26*S])}
+   q.ks.forEach(k=>{const h=rowH(k),t=(ix+++.5)/R,w=Math.sin(PI*t),p=[s*(one?(188+58*w)*K*XS:clear(117.5*ks+(112+46*w)*K*XS,y+h/2)),y+h/2];y+=h;PT.push([k,p,s]);
     const dx=p[0]-hub[0],dy=p[1]-hub[1],v=Math.min(1,Math.abs(dy)/150),bow=(v<.35?(ix%2?-1:1)*20:0),L=[hub,[hub[0]+dx*(.5+.16*v),hub[1]+dy*(.1-.12*v)+bow],[hub[0]+dx*(.62-.24*v),hub[1]+dy*(.9-.16*v)-bow],p];limbs.push([L,29*Math.sqrt(S),13]);
     if(dy<-110){const c=at(L,.58);leaves.push(['s1',c.x,c.y,0,ks,s])}
     else if(dy>110){const c=at(L,.52);leaves.push(['s3',c.x,c.y,0,ks,s])}
@@ -57,7 +70,7 @@ export function drawOlive({ map, f, nameOf, texts, small_screen }) {
  const{title,full}=texts(f),meas=(s,z)=>{const T=mk('text',{x:0,y:0,'font-size':z,style:SERIF},g);T.textContent=s;const l=T.getComputedTextLength();T.remove();return l};
  let tz=46,tw=meas(title,tz);if(tw>860){tz*=860/tw;tw=860}let rz=38,rw=meas(full,rz);if(rw>760){rz*=760/rw;rw=760}
  const thw=Math.max(150,tw/2+16),rhw=Math.max(145*ks,rw/2+34);ext=Math.max(ext,thw+103*K+175*K-60,rhw+175*K);
- const X=ext+96*K,sig=f.i+'|'+full+'|'+F(X)+F(thw)+F(rhw)+'|'+[...PT.map(([k,p])=>k.i+':'+k.k.length+':'+F(p[0])+','+F(p[1])),...hubs.map(h=>F(h[1][0]))].join(';');let pic=artPics.get(sig);
+ const X=ext+96*K,sig=f.i+'|'+full+'|'+F(X)+F(thw)+F(rhw)+'|'+[...PT.map(([k,p])=>k.i+':'+k.k.length+':'+F(p[0])+','+F(p[1])),...hubs.map(h=>F(h[1][0])+(h[2]?'':'x'))].join(';');let pic=artPics.get(sig);
  if(!pic){const q=Math.min(2.2,Math.sqrt((small_screen?6e6:1.1e7)/(2*X*YY))),cv=document.createElement('canvas');cv.width=Math.round(2*X*q);cv.height=Math.round(YY*q);
   const C=cv.getContext('2d',{alpha:false});C.imageSmoothingQuality='high';C.scale(q,q);C.translate(X,0);C.lineJoin='round';
   const blob=(x,y,r,c,a)=>{const l=C.createRadialGradient(x,y,0,x,y,r);l.addColorStop(0,`rgba(${c},${a})`);l.addColorStop(1,`rgba(${c},0)`);C.fillStyle=l;C.fillRect(x-r,y-r,2*r,2*r)};
@@ -102,7 +115,7 @@ export function drawOlive({ map, f, nameOf, texts, small_screen }) {
  const label=(e,s,x,y,r,z)=>{const w=s.split(' ');if(w.length>1&&(r<35||s.length>9)){txt(e,w[0],x,y-z*.12,z*.8,r*1.6);txt(e,w.slice(1).join(' '),x,y+z*.52,z*.8,r*1.6)}else txt(e,s,x,y+z*.27,z,r*1.72)};
  const node=(n,x,y,r,z)=>{const e=mk('g',{class:'n','data-i':n.i},disc);n.el=n.el||e;n.x=x;n.y=y;mk('circle',{class:'sh',cx:x,cy:y,r,fill:'#fff','fill-opacity':0,'pointer-events':'all',stroke:n.u?'#d06a00':'none','stroke-width':2.4,...(n.u?{'stroke-dasharray':'6 3'}:{})},e);label(e,n.n,x,y,r,z);mk('text',{x,y:y+r-(r>35?6:4.5),'font-size':r>35?9.5:7.5,class:'num',fill:'#8a7147'},e).textContent=n.i;return e};
  /* الزوجة أو الزوج: يُختار مثل غيره */
- const mate=(m,x,y)=>{if(!m)return;const e=mk('g',{class:'n','data-i':m},disc);mk('circle',{class:'sh',cx:x,cy:y,r:36*ks,fill:'#fff','fill-opacity':0,'pointer-events':'all',stroke:'none'},e);label(e,otherName(m),x,y,36*ks,35*S)};
+ const mate=(m,x,y)=>{if(!m){label(mk('g',{},disc),otherName(m),x,y,36*ks,26*S);return}const e=mk('g',{class:'n','data-i':m},disc);mk('circle',{class:'sh',cx:x,cy:y,r:36*ks,fill:'#fff','fill-opacity':0,'pointer-events':'all',stroke:'none'},e);label(e,otherName(m),x,y,36*ks,35*S)};
  hubs.forEach(([m,h])=>mate(m,h[0],h[1]));
  const mo1=one&&names[0];if(one&&mo1)mate(mo1,0,ty(384));
  PT.forEach(([k,p])=>node(k,p[0],p[1],42,30));

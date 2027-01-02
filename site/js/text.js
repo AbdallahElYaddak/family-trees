@@ -2,7 +2,7 @@
 const WORDS = {
   ar: {
     dir: 'rtl',
-    olive: 'شجرة', diagram: 'مخطط', theme: 'شكل العرض',
+    olive: 'شجرة', diagram: 'مخطط', theme: 'شكل العرض', couples: 'الأزواج في المخطط', alone: 'الذرية فقط', withSpouses: 'مع الأزواج',
     search: 'بحث بالاسم أو الرقم', nothing: 'لا توجد نتيجة',
     zoomIn: 'تكبير', zoomOut: 'تصغير', fit: 'عرض الكل', up: 'فرع الأب', top: 'أصل الشجرة',
     hideNumbers: 'إخفاء الأرقام', showNumbers: 'إظهار الأرقام', pdf: 'حفظ PDF', print: 'طباعة',
