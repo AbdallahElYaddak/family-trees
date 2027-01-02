@@ -30,6 +30,7 @@ node scripts/mutate-sheet.js  takes each check out of the sheet's script and see
 | `site/js/session.js` | Signing in, asking a tree's script, and the copy kept on the device |
 | `site/js/editor.js` | Forms, suggestions, members and history |
 | `site/js/crop.js` | Choosing the square of a picture that is kept |
+| `site/js/clone.js` | Copying a tree, or a branch, into the person's own new tree |
 | `site/js/config.js` | The site's Google client |
 | `site/js/version.js` | The version of the sheet's script this site was made with. Raise it here and in `sheet/Code.gs` with every change to the script; a test checks it. An admin whose copy is older is told in «إدارة» |
 | `sheet/` | The script inside each admin's private sheet, and the permissions it asks for |
@@ -48,7 +49,7 @@ node scripts/mutate-sheet.js  takes each check out of the sheet's script and see
   sheet says the person is no longer invited.
 - Photos are in the same private sheet. The script gives one only to people who may read the tree,
   and one that is not in the tree, suggested or replaced, only to an admin. They are not kept on the device.
-- `public` in the Settings tab: `yes` lets anyone with the link read the tree.
+- «الإعدادات» in «إدارة»: a switch lets anyone with the link read the tree, others allow copying. All are off at first.
 
 ## Photos
 
@@ -59,6 +60,24 @@ person's `photo` column holds that number. A replaced or removed picture stays i
 that the change can be undone; to remove one for good, delete its row in the `Photos` tab.
 A declined suggestion's picture is deleted. A tree from before photos gets the column and the
 tab with its first photo.
+
+## Copying a tree
+
+When the admin allows it, an invited member can copy the tree, or one person's branch, into a
+new tree of their own. The member makes that tree from the template as any admin does. The
+browser then reads from one script and writes to the other, signed in to each separately.
+
+- A branch is the person, all their descendants, everyone those married, and the line of fathers
+  above. A husband or wife from another branch comes without their parents.
+- It goes only into a tree that holds nothing but its first ancestor. What arrives is checked
+  like any other change, except for unlikely years, which the first tree already accepted.
+- Members, suggestions and history are never copied. The first tree's history says who copied what.
+- People and marriages go in one step, and photos 20 at a time. `copying` in the Settings tab marks
+  an unfinished copy; starting again goes on from there.
+- The `Origins` tab keeps the tree and number each person first had (`identity` in the Settings tab),
+  through any number of copies, so that two trees can be compared later.
+
+Turning it off does not stop someone who can read the tree from copying it by hand.
 
 ## Years
 

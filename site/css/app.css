@@ -56,6 +56,7 @@ dialog::backdrop{background:#0006}
 .date{display:flex;flex-direction:column;gap:3px}.date>span{color:var(--quiet);font-size:15px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #panel .pair label{flex-direction:row;align-items:center;gap:5px;min-width:0}.pair input{min-width:0}.pair input::placeholder{color:#767f7b;font-size:14px}
 .original{display:block}
+.steps{margin:10px 0;padding-inline-start:24px}.steps li{margin:8px 0}.progress{min-height:28px}.google{display:flex;min-height:44px;margin:8px 0}
 .crop{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}.crop p{margin:0}.crop canvas{width:min(300px,100%);aspect-ratio:1;border:3px solid var(--gold);border-radius:6px;touch-action:none;cursor:move}.crop label{width:min(300px,100%)}#panel .crop input{padding:0}
 .pictures{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.shown img{width:96px;height:96px;object-fit:cover;border-radius:6px;border:1px solid var(--gold);display:block}
 .now{display:flex;gap:8px;align-items:center;min-height:36px}.now button{padding:0 10px}

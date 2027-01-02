@@ -3,6 +3,7 @@ import { el, button } from './dom.js';
 import { fullName, safePicture } from './profile.js';
 import { DATES, convert } from './dates.js';
 import { cropBox } from './crop.js';
+import { openClone } from './clone.js';
 import { t, whole } from './text.js';
 
 const TEXT = ['name', 'surname', 'born', 'bornHijri', 'died', 'diedHijri', 'place', 'work', 'bio', 'hint'];
@@ -15,9 +16,9 @@ export function editOp(p, values) {
 
 /**
  * dialog, body: the box. family(): the tree now. role(): 'admin' or 'member'. call(action, more): asks the script.
- * photos(): whether the tree's script knows photos. picture(id): a promise of one. done(tree): shows a new tree. link: the tree's address, to send to relatives.
+ * tree: its code. cloning(): '' when copying is not allowed, 'photos' when pictures are copied too. photos(): whether the tree's script knows photos. picture(id): a promise of one. done(tree): shows a new tree. link: the tree's address, to send to relatives.
  */
-export function createEditor({ dialog, body, family, role, call, done, say, link, outdated, photos, picture }) {
+export function createEditor({ dialog, body, family, role, call, done, say, link, outdated, photos, picture, tree, cloning }) {
   const suggesting = () => role() !== 'admin';
   const nameOf = id => { const p = family().get(id); return p ? fullName(family(), p) : `${t.number} ${id}`; };
 
@@ -156,12 +157,15 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
     return [button(t.editMarriage, '', () => editMarriage(p, m)), ...(m.id && !m.children.length ? [button(t.removeMarriage, '', () => removeMarriage(p, m))] : [])];
   }
 
+  const clone = person => openClone({ open, run, alertLine, call, tree, person, name: person && nameOf(person.id), photos: cloning() === 'photos' });
+
   /** The buttons a profile gets. */
   function actions(p) {
     if (!role()) return [];
+    const branch = cloning() && p.id !== family().root.id ? [button(t.cloneBranch, '', () => clone(p))] : [];
     const own = photos() ? [button(photoWord(p), '', () => photo(p))] : [];
-    if (suggesting()) return [button(t.suggestEdit, '', () => edit(p)), button(t.suggestAdd, '', () => add(p)), ...own];
-    return [button(t.edit, '', () => edit(p)), button(t.add, '', () => add(p)), ...own, ...(family().children(p.id).length || p.id === family().root.id ? [] : [button(t.remove, '', () => remove(p))])];
+    if (suggesting()) return [button(t.suggestEdit, '', () => edit(p)), button(t.suggestAdd, '', () => add(p)), ...own, ...branch];
+    return [button(t.edit, '', () => edit(p)), button(t.add, '', () => add(p)), ...own, ...branch, ...(family().children(p.id).length || p.id === family().root.id ? [] : [button(t.remove, '', () => remove(p))])];
   }
 
   /* ---------- the admin's lists ---------- */
@@ -187,12 +191,12 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
 
   async function list(name) {
     const tabs = el('div', 'tabs'), box = el('div'), error = alertLine(); tabs.setAttribute('role', 'group');
-    for (const [k, word] of [['suggestions', t.suggestions], ['members', t.members], ['history', t.history]]) { const b = button(word, '', () => list(k)); b.setAttribute('aria-pressed', k === name); tabs.append(b); }
+    for (const [k, word] of [['suggestions', t.suggestions], ['members', t.members], ['history', t.history], ['settings', t.settings]]) { const b = button(word, '', () => list(k)); b.setAttribute('aria-pressed', k === name); tabs.append(b); }
     box.append(el('p', 'quiet', t.loading)); open(t.manage, tabs, error, box);
     let data; try { data = await call(name); } catch (e) { if (box.isConnected) { box.textContent = ''; if (e.code !== 'closed') error.textContent = t.refused(e, nameOf); } return; }
     if (!box.isConnected) return; // another list was opened meanwhile
     if (outdated()) tabs.after(el('p', 'outdated', t.outdated()));
-    box.textContent = ''; ({ suggestions, members, history })[name](data, box, error);
+    box.textContent = ''; ({ suggestions, members, history, settings })[name](data, box, error);
   }
 
   function suggestions(all, box, error) {
@@ -227,19 +231,36 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
     }
   }
 
+  /** Switches. Making the tree public is asked about first. */
+  function settings(now, box, error) {
+    for (const [k, s] of Object.entries(t.switches)) {
+      const c = el('article', 'card'), foot = el('div', 'foot'), on = now[k], ask = el('div');
+      const save = b => run(b, error, async () => { const r = await call('setting', { key: k, on: !on }); done(r.tree); box.textContent = ''; settings(r.settings, box, error); say(t.savedChange); });
+      const b = button(on ? t.turnOff : t.turnOn, '', () => {
+        if (k !== 'public' || on) return save(b);
+        const yes = button(t.publicYes, 'main', () => save(yes)), row = el('div', 'foot'); row.append(yes, button(t.cancel, '', () => { ask.textContent = ''; foot.hidden = false; b.focus(); }));
+        foot.hidden = true; ask.replaceChildren(el('p', 'outdated', t.publicSure), row); yes.focus();
+      });
+      if (k === 'clonePhotos' && !now.cloning) b.disabled = true;
+      foot.append(b); c.append(el('h3', '', `${s.name}: ${on ? t.isOn : t.isOff}`), el('p', 'quiet', s.note), foot, ask); box.append(c);
+    }
+  }
+
   function history(all, box, error) {
     if (!all.length) box.append(el('p', 'quiet', t.noHistory));
     for (const h of all) {
       const c = el('article', 'card'), [what, n] = h.what.split(' '), foot = el('div', 'foot');
       c.append(el('h3', '', `${h.change}. ${t.changes[what] || what}${what === 'undo' ? ` ${n}` : ''}`), el('p', 'quiet', `${whole(h.by)} · ${whole(date(h.when))}`));
       if (what === 'suggestion') c.append(el('p', 'quiet', t.suggestedBy(h.what.split(' by ')[1])));
-      for (const r of h.rows) { const x = r.after || r.before; c.append(el('p', '', r.tab === 'People' ? x.name : r.tab === 'Members' ? x.email : r.tab === 'Marriages' ? t.marriage : t.firstAncestor), differences(r.before, r.after, true)); }
+      if (what === 'copy') c.append(el('p', '', n ? t.copiedBranch(nameOf(n)) : t.copiedAll));
+      for (const r of h.rows) { const x = r.after || r.before; if (r.tab === 'Settings' && t.switches[r.key]) { c.append(el('p', '', `${t.switches[r.key].name}: ${x.value === 'yes' ? t.isOn : t.isOff}`)); continue; } c.append(el('p', '', r.tab === 'People' ? x.name : r.tab === 'Members' ? x.email : r.tab === 'Marriages' ? t.marriage : t.firstAncestor), differences(r.before, r.after, true)); }
       if (h.undone) c.append(el('p', 'quiet', t.undoneBy(h.undone)));
+      else if (h.fixed) { /* there is nothing to undo here */ }
       else if (h.newer) c.append(el('p', 'quiet', t.newerChange(h.newer)));
       else foot.append(button(t.undo, '', e => run(e.target, error, async () => { const r = await call('undo', { change: h.change }); done(r.tree); box.textContent = ''; history(r.history, box, error); say(t.undoDone); })));
       c.append(foot); box.append(c);
     }
   }
 
-  return { actions, marriageActions, manage: () => list('suggestions') };
+  return { actions, marriageActions, clone: () => clone(null), manage: () => list('suggestions') };
 }
