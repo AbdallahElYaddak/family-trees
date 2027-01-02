@@ -5,6 +5,7 @@ import { DATES, convert } from './dates.js';
 import { cropBox } from './crop.js';
 import { openClone } from './clone.js';
 import { openMerge } from './merge-box.js';
+import { createPicker } from './picker.js';
 import { readList, writeList, wholeLink } from './contact.js';
 import { t, whole } from './text.js';
 
@@ -73,15 +74,7 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
     s.value = value; l.append(el('span', '', label), s); return l;
   }
   function tick(key, label, on) { const l = el('label', 'tick wide'), i = el('input'); i.type = 'checkbox'; i.name = key; i.checked = on; l.append(i, el('span', '', label)); return l; }
-  /** A person chosen by searching. The value is their number, or '' for nobody. */
-  function picker(key, label, value = '', fits = () => true) {
-    const box = el('div', 'picker'), now = el('div', 'now'), i = el('input'), list = el('div', 'options'), v = el('input');
-    v.type = 'hidden'; v.name = key; i.type = 'search'; i.placeholder = t.search; i.ariaLabel = `${label}: ${t.search}`; i.autocomplete = 'off';
-    const set = id => { v.value = id; now.textContent = ''; now.append(el('strong', '', id ? nameOf(id) : t.nobody)); if (id) now.append(button(t.clear, '', () => set(''))); i.value = ''; list.textContent = ''; };
-    i.oninput = () => { list.textContent = ''; const f = family().search(i.value).filter(fits).slice(0, 8); list.append(...f.map(p => button(nameOf(p.id), '', () => set(p.id)))); if (i.value.trim() && !f.length) list.append(el('p', 'quiet', t.nothing)); };
-    i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); list.querySelector('button')?.click(); } };
-    set(value); box.append(el('span', '', label), now, i, list, v); return box;
-  }
+  const picker = (key, label, value, fits) => createPicker({ key, label, value, family, nameOf, fits });
   function form(word, parts, send) {
     const f = el('form'), b = el('button', 'main', word), error = alertLine(), foot = el('div', 'foot');
     b.type = 'submit'; foot.append(b, button(t.cancel, '', () => dialog.close())); f.append(...parts, error, foot);

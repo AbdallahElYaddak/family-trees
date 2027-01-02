@@ -2,6 +2,7 @@
 import { el, button } from './dom.js';
 import { createSession } from './session.js';
 import { createFamily } from './model.js';
+import { createPicker } from './picker.js';
 import { fullName } from './profile.js';
 import { treeIn } from './clone.js';
 import { samePeople, mayBeSame, proposals, chosen, withoutPhotos } from './merge.js';
@@ -60,25 +61,36 @@ export function openMerge({ open, run, alertLine, call, tree, family, done, show
     const pairs = samePeople(mine, theirs), sure = pairs.size, matched = [], refused = new Set(), us = createFamily(mine);
     const line = (f, id) => { const p = f.get(id), born = p.born || p.bornHijri; return `${fullName(f, p)}${born ? ` (${t.bornIn(born)})` : ''}`; };
     const next = () => choose(mine, theirs, us, them, pairs, matched);
-    if (!mayBeSame(mine, theirs, pairs, refused).length) return next();
-    const list = el('div'), on = el('div', 'foot'); on.append(button(t.goOn, 'main', next));
+    if (pairs.size && !mayBeSame(mine, theirs, pairs, refused).length) return next();
+    const list = el('div'), linked = el('div'), hand = el('div'), none = el('p', 'quiet', t.mergeNoTie), ask = el('p', 'quiet', t.mergePairsNote(sure)), go = button(t.goOn, 'main', next), on = el('div', 'foot'); on.append(go);
+    const same = (o, m) => { pairs.set(o, m); matched.push([o, m]); draw(true); };
+    /** A card with one person from each tree. */
+    const card = (o, m, ...buttons) => {
+      const c = el('article', 'card'), d = el('dl', 'same'), row = el('div', 'foot');
+      d.append(el('dt', '', t.here), el('dd', '', line(us, m)), el('dt', '', t.there), el('dd', '', line(them, o))); row.append(...buttons); c.append(d, row); return c;
+    };
+    const byHand = () => {
+      const c = el('article', 'card'), row = el('div', 'foot'), v = k => c.querySelector(`[name=${k}]`).value, taken = new Set(pairs.values());
+      const agree = (p, other) => !p.gender || !other?.gender || p.gender === other.gender, see = () => { b.disabled = !v('mine') || !v('other'); };
+      const b = button(t.link, '', () => same(v('other'), v('mine')));
+      c.append(el('h3', '', t.linkByHand), el('p', 'quiet', t.linkNote),
+        createPicker({ key: 'mine', label: t.here, none: t.notChosen, family: () => us, nameOf: id => line(us, id), changed: see, fits: p => !taken.has(p.id) && agree(p, them.get(v('other'))) }),
+        createPicker({ key: 'other', label: t.there, none: t.notChosen, family: () => them, nameOf: id => line(them, id), changed: see, fits: p => !pairs.has(p.id) && agree(p, us.get(v('mine'))) }), row);
+      row.append(b); see(); hand.replaceChildren(c);
+    };
     const draw = focus => {
       const all = mayBeSame(mine, theirs, pairs, refused);
-      list.replaceChildren(...all.map(x => {
-        const c = el('article', 'card'), d = el('dl', 'same'), row = el('div', 'foot');
-        d.append(el('dt', '', t.here), el('dd', '', line(us, x.mine)), el('dt', '', t.there), el('dd', '', line(them, x.other)));
-        row.append(button(t.samePerson, '', () => { pairs.set(x.other, x.mine); matched.push([x.other, x.mine]); draw(true); }), button(t.notSame, '', () => { refused.add(`${x.other}|${x.mine}`); draw(true); }));
-        c.append(d, row); return c;
-      }), ...(all.length ? [] : [el('p', 'quiet', t.pairsDone)]));
-      if (focus) (list.querySelector('button') || on.firstChild).focus();
+      list.replaceChildren(...all.map(x => card(x.other, x.mine, button(t.samePerson, '', () => same(x.other, x.mine)), button(t.notSame, '', () => { refused.add(`${x.other}|${x.mine}`); draw(true); }))), ...(all.length || !pairs.size ? [] : [el('p', 'quiet', t.pairsDone)]));
+      linked.replaceChildren(...(matched.length ? [el('h3', '', t.linked)] : []), ...matched.map(x => card(...x, button(t.unlink, '', () => { pairs.delete(x[0]); matched.splice(matched.indexOf(x), 1); draw(true); }))));
+      none.hidden = pairs.size > 0 || all.length > 0; ask.hidden = !all.length; go.disabled = !pairs.size; byHand();
+      if (focus) (list.querySelector('button') || (go.disabled ? hand.querySelector('input') : go)).focus();
     };
-    draw(); open(t.mergePairs, el('p', 'quiet', t.mergePairsNote(sure)), list, on);
+    draw(); open(t.mergePairs, ask, none, list, hand, linked, on);
   }
 
   /* ---------- what to take ---------- */
 
   function choose(mine, theirs, us, them, pairs, matched) {
-    if (!pairs.size) return open(t.merge, el('p', '', t.mergeNoTie));
     const plan = proposals(mine, theirs, pairs), apart = plan.apart ? [el('p', 'quiet', t.mergeApart(plan.apart))] : [];
     if (!plan.people.length && !plan.details.length && !plan.differences.length) return open(t.merge, el('p', '', t.mergeNothing), ...apart);
     const off = new Set(), on = new Set(), rows = new Map(), error_ = alertLine(), place_ = el('div', 'progress'); place_.setAttribute('role', 'status');

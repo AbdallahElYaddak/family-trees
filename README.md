@@ -34,6 +34,7 @@ node scripts/mutate-sheet.js  takes each check out of the sheet's script and see
 | `site/js/faces.js` | Photos in the drawn tree |
 | `site/js/clone.js` | Copying a tree, or a branch, into the person's own new tree |
 | `site/js/merge.js` | Comparing two trees, and what a merge would change. No page in it |
+| `site/js/picker.js` | Choosing a person by searching |
 | `site/js/merge-box.js` | The screens of a merge |
 | `site/js/config.js` | The site's Google client, and the link of the empty sheet new admins copy |
 | `site/js/version.js` | The version of the sheet's script this site was made with. Raise it here and in `sheet/Code.gs` with every change to the script; a test checks it. An admin whose copy is older is told in «إدارة» |
@@ -103,7 +104,8 @@ both. The browser reads both trees, compares them and sends this tree's script o
 the other tree is not changed, apart from getting its `identity` if it had none.
 
 - People are the same when the `Origins` of both lead to the same tree and number. Others are
-  suggested by name and father's name, and the admin confirms each pair. Confirmed pairs are added
+  suggested by name and father's name, and the admin confirms each pair. Two people nobody was
+  asked about can be linked by hand on the same screen. Confirmed pairs are added
   to `Origins`, so the next merge knows them.
 - The script checks everything it gets as if it were typed here, the years included, and writes it
   as one change. One refusal stops the whole merge, and the site names the person it is about.
