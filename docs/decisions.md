@@ -47,7 +47,7 @@ Agreed with the project's owner on 2027-01-01.
 |---|---|
 | Where photos are kept | In a tab of the private sheet, one in each cell. Google read one in 0.4 seconds from a sheet of 300, and no new permission is needed |
 | How many | One portrait for each person for now |
-| Where they show | In the profile only, loaded when it opens. Small ones in the tree's circles may come later |
+| Where they show | In the profile, and in both graphs: filling the circle with the name on a ribbon in the olive tree, and beside the name in the diagram. A button hides them, on at first; PDF and print show what the screen shows |
 | Cropping | The person adding it moves and zooms it inside a square before saving |
 | Members | May suggest a photo; an admin approves it |
 | Cloning | Invited members only, when the admin allows it, even if the tree is public. A clone includes the photos, with a separate switch to leave them out |

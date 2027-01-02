@@ -45,6 +45,9 @@ export function createSession(tree, { signIn }) {
     async call(action, more) { if (!token()) await signIn(); return ask(action, more, token()); },
     /** One picture, as text. Never asks anyone to sign in: a profile is readable without it. */
     async photo(id) { return (await ask('photo', { photo: id }, token())).picture; },
+    /** Tiny copies of pictures, and the numbers of those without one: { photos: { id: text }, missing }. */
+    smalls: ids => ask('smalls', { photos: ids }, token()),
+    addSmalls: list => ask('addSmalls', { photos: list }, token()),
     /** The tree as it is now. Without a sign-in this answers only for a public tree. */
     async refresh() {
       const sent = token();

@@ -30,8 +30,9 @@ node scripts/mutate-sheet.js  takes each check out of the sheet's script and see
 | `site/js/session.js` | Signing in, asking a tree's script, and the copy kept on the device |
 | `site/js/editor.js` | Forms, suggestions, members and history |
 | `site/js/crop.js` | Choosing the square of a picture that is kept |
+| `site/js/faces.js` | Photos in the drawn tree |
 | `site/js/clone.js` | Copying a tree, or a branch, into the person's own new tree |
-| `site/js/config.js` | The site's Google client |
+| `site/js/config.js` | The site's Google client, and the link of the empty sheet new admins copy |
 | `site/js/version.js` | The version of the sheet's script this site was made with. Raise it here and in `sheet/Code.gs` with every change to the script; a test checks it. An admin whose copy is older is told in «إدارة» |
 | `sheet/` | The script inside each admin's private sheet, and the permissions it asks for |
 | `site/js/text.js` | Every word on the page, ready for a second language |
@@ -60,6 +61,12 @@ person's `photo` column holds that number. A replaced or removed picture stays i
 that the change can be undone; to remove one for good, delete its row in the `Photos` tab.
 A declined suggestion's picture is deleted. A tree from before photos gets the column and the
 tab with its first photo.
+
+Both graphs show the photos: in the olive tree the photo fills the circle and the name is on a
+ribbon below it; in the diagram a small round photo is beside the name. They use a tiny copy
+(`small` in the `Photos` tab, 128 points wide, under 8,000 characters), asked for after the tree is
+on the screen. A picture from before has none until an admin opens the tree: their browser makes
+it then. A button hides the photos, also in the PDF and in print; the choice is kept on the device.
 
 ## Copying a tree
 

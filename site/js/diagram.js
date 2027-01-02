@@ -1,6 +1,7 @@
 // The simple diagram: the whole family, each branch in its own colour.
 // The layout is version 7's. The first ancestor sits in the middle, with branches above and below.
 import { mk } from './svg.js';
+import { drawFace } from './faces.js';
 
 const BW = 62, BH = 27, CW = 70, RH = 33, SH = 19, LV = 62, IN = 16, LIM = 900;
 
@@ -26,8 +27,8 @@ export function inkOn(c) {
 
 /* ---------- drawing ---------- */
 
-/** couples: also draws everyone each person married, in white boxes that touch theirs. */
-export function drawDiagram({ map, family, folded, couples = false }) {
+/** face(id): a person's small photo, or ''; it stands at the right of the name. couples: also draws everyone each person married, in white boxes that touch theirs. */
+export function drawDiagram({ map, family, folded, couples = false, face = () => '' }) {
   const spouses = new Map(), wed = n => { if (!spouses.has(n)) spouses.set(n, couples ? family.spouses(n.i) : []); return spouses.get(n); }, more = n => n.p ? wed(n).length * SH : 0;
   const root = family.node(family.root.id), kids = n => folded.has(n.i) ? [] : n.k;
 
@@ -77,15 +78,18 @@ export function drawDiagram({ map, family, folded, couples = false }) {
     const hw = R ? 48 : BW / 2, hh = R ? 22 : BH / 2;
     const a = { class: 'sh', fill, stroke: n.u ? '#d06a00' : '#555', 'stroke-width': n.u ? 2.6 : .8 }; if (n.u) a['stroke-dasharray'] = '6 3';
     R || n.o ? mk('ellipse', { cx: n.x, cy: n.y, rx: hw, ry: hh, ...a }, e) : mk('rect', { x: n.x - hw, y: n.y - hh, width: 2 * hw, height: 2 * hh, rx: 4, ...a }, e);
-    const size = R ? 17 : 14, T = mk('text', { x: n.x, y: n.y + 3, fill: ink, 'font-size': size, 'font-weight': 600 }, e);
+    const src = face(n.i), pr = hh - (R ? 7 : 2.5), side = src ? 2 * pr + (R || n.o ? 5 : 2) : 0, tx = n.x - side / 2;
+    if (src) drawFace(map, e, src, n.x + hw - pr - (R || n.o ? 6 : 2.5), n.y, pr);
+    const size = R ? 17 : 14, T = mk('text', { x: tx, y: n.y + 3, fill: ink, 'font-size': size, 'font-weight': 600 }, e);
     T.textContent = R ? `${n.n} ${family.family}`.trim() : n.n;
-    const m = 2 * hw - (n.o || R ? 14 : 6), l = T.getComputedTextLength(); if (l > m) T.setAttribute('font-size', size * m / l);
-    mk('text', { x: n.x, y: n.y + hh - 2.5, fill: ink, 'font-size': 8, class: 'num' }, e).textContent = n.i;
+    const m = 2 * hw - (n.o || R ? 14 : 6) - side, l = T.getComputedTextLength(); if (l > m) T.setAttribute('font-size', size * m / l);
+    mk('text', { x: tx, y: n.y + hh - 2.5, fill: ink, 'font-size': 8, class: 'num' }, e).textContent = n.i;
     /* The first ancestor's stand beside the oval, everyone else's on the side their children are. */
     wed(n).forEach((id, i) => {
       const p = family.get(id), x = R ? (i % 2 ? -1 : 1) * (48 + BW / 2 + 5 + (i >> 1) * CW) : n.x, y = R ? 0 : n.y + n.up * (BH / 2 + SH / 2 + i * SH);
       const c = mk('g', { class: 'n', 'data-i': id }, g), b = { class: 'sh', x: x - BW / 2, y: y - SH / 2, width: BW, height: SH, rx: 4, fill: '#fff', stroke: p.unsure ? '#d06a00' : '#555', 'stroke-width': p.unsure ? 2 : .8 }; if (p.unsure) b['stroke-dasharray'] = '6 3';
-      mk('rect', b, c); const w = mk('text', { x, y: y + 4, fill: '#1c2321', 'font-size': 12 }, c); w.textContent = p.name; const l = w.getComputedTextLength(); if (l > BW - 6) w.setAttribute('font-size', 12 * (BW - 6) / l);
+      mk('rect', b, c); const own = face(id), room = BW - 6 - (own ? SH - 2 : 0); if (own) drawFace(map, c, own, x + BW / 2 - SH / 2, y, SH / 2 - 2);
+      const w = mk('text', { x: own ? x - SH / 2 + 1 : x, y: y + 4, fill: '#1c2321', 'font-size': 12 }, c); w.textContent = p.name; const l = w.getComputedTextLength(); if (l > room) w.setAttribute('font-size', 12 * room / l);
       reach.push([x, y]);
     });
     if (folded.has(n.i) && n.k.length)

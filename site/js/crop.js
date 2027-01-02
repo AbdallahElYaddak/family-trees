@@ -3,7 +3,7 @@
 import { el } from './dom.js';
 import { t } from './text.js';
 
-const SHOWN = 300, LONGEST = 47000; // the script refuses above 48,000 characters
+const SHOWN = 300, LONGEST = 47000, SMALL = 7000, SIZES = [480, 400, 320, 240], SMALL_SIZES = [128, 96]; // the script refuses above 48,000 and 8,000 characters
 const fault = code => Object.assign(new Error(code), { code });
 
 /** The square that is kept, in the picture's own points: never outside the picture. view: { x, y, zoom }, its middle and how close. */
@@ -12,12 +12,18 @@ export function frame(w, h, { x, y, zoom }) {
   return { side, left: inside(x, w) - side / 2, top: inside(y, h) - side / 2 };
 }
 /** The best version that fits. make(size, quality) gives the picture as text. */
-export function smallest(make, longest = LONGEST) {
-  for (const size of [480, 400, 320, 240]) for (const quality of [.86, .76, .66, .56]) { const s = make(size, quality); if (s.length <= longest) return s; }
+export function smallest(make, longest = LONGEST, sizes = SIZES) {
+  for (const size of sizes) for (const quality of [.86, .76, .66, .56]) { const s = make(size, quality); if (s.length <= longest) return s; }
   throw fault('bad_photo');
 }
 
-/** A box to move and zoom the picture in. result(): the chosen square as a JPEG in text. */
+/** The tiny copy of a picture that is already a square, for the drawn tree. src: the picture as text. */
+export async function tiny(src) {
+  const i = new Image(); i.src = src; await i.decode();
+  return smallest((size, quality) => { const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = c.height = size; g.imageSmoothingQuality = 'high'; g.drawImage(i, 0, 0, size, size); return c.toDataURL('image/jpeg', quality); }, SMALL, SMALL_SIZES);
+}
+
+/** A box to move and zoom the picture in. result(): { picture, small }, the chosen square as JPEGs in text. */
 export async function cropBox(file) {
   let picture; try { picture = await createImageBitmap(file); } catch { throw fault('photo_unreadable'); }
   const { width: w, height: h } = picture, view = { x: w / 2, y: h / 2, zoom: 1 }, box = el('div', 'crop'), canvas = el('canvas'), zoom = el('input'), l = el('label');
@@ -38,5 +44,6 @@ export async function cropBox(file) {
   canvas.onkeydown = e => { const d = { ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] }[e.key]; if (d) { e.preventDefault(); move(...d); } };
   zoom.type = 'range'; zoom.min = 1; zoom.max = 5; zoom.step = .01; zoom.value = 1; zoom.oninput = () => { view.zoom = Number(zoom.value); show(); };
   l.append(el('span', '', t.zoom), zoom); box.append(el('p', 'quiet', t.cropNote), canvas, l); show();
-  return { box, result: () => smallest((size, quality) => { const c = document.createElement('canvas'); draw(c, size); return c.toDataURL('image/jpeg', quality); }) };
+  const make = (size, quality) => { const c = document.createElement('canvas'); draw(c, size); return c.toDataURL('image/jpeg', quality); };
+  return { box, result: () => ({ picture: smallest(make), small: smallest(make, SMALL, SMALL_SIZES) }) };
 }
