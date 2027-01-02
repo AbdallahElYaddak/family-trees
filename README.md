@@ -40,6 +40,7 @@ node scripts/mutate-sheet.js  takes each check out of the sheet's script and see
 | `site/js/version.js` | The version of the sheet's script this site was made with. Raise it here and in `sheet/Code.gs` with every change to the script; a test checks it. An admin whose copy is older is told in «إدارة» |
 | `sheet/` | The script inside each admin's private sheet, and the permissions it asks for |
 | `site/js/text.js` | Every word on the page, ready for a second language |
+| `site/help.html` | The help page: every feature, how to use it, how it works and who can. Its text is in `site/js/help-text.js`; a change to a feature changes its row there |
 | `site/data/sample.json` | The made-up family |
 | `site/art/` | The olive tree's pictures, generated with AI. If one is missing, the page shows the diagram |
 
@@ -151,7 +152,7 @@ files and are not held to the unlikely limits.
   the device. The title above the olive tree always has the real name. Another switch puts the full
   name on the ribbon while the circles keep the nicknames.
 - «خيارات» opens a panel with these switches, the calendar, the photos and numbers, PDF and print, and
-  the tree's own buttons. It sits beside the tree, or takes the lower half of a phone's screen.
+  the tree's own buttons, with the link to the help page at its end. It sits beside the tree, or takes the lower half of a phone's screen.
 - The tree holds the first ancestor's descendants. A husband or wife from outside has a
   profile, but no place of their own in the tree.
 - When two cousins marry, their children are drawn once, under the father. Both parents'

@@ -173,7 +173,7 @@ addEventListener('pointerdown', e => { if (!e.target.closest('.search')) $('foun
 
 let timer; const hush = () => $('toast').classList.remove('on');
 function say(s) { $('toast').textContent = s; $('toast').classList.add('on'); clearTimeout(timer); timer = setTimeout(hush, 4500); }
-for (const [id, word] of Object.entries({ olive: t.olive, diagram: t.diagram, alone: t.alone, married: t.withSpouses, fit: t.fit, up: t.up, top: t.top, numbers: t.hideNumbers, pdf: t.pdf, print: t.print, more: t.options, less: t.close, 'options-title': t.options, 'for-view': t.forView, 'for-paper': t.forPaper, 'calendar-name': t.calendar, ribbonNick: t.ribbonNick, ribbonFull: t.ribbonFull })) $(id).textContent = word;
+for (const [id, word] of Object.entries({ olive: t.olive, diagram: t.diagram, alone: t.alone, married: t.withSpouses, fit: t.fit, up: t.up, top: t.top, numbers: t.hideNumbers, pdf: t.pdf, print: t.print, more: t.options, help: t.help, less: t.close, 'options-title': t.options, 'for-view': t.forView, 'for-paper': t.forPaper, 'calendar-name': t.calendar, ribbonNick: t.ribbonNick, ribbonFull: t.ribbonFull })) $(id).textContent = word;
 $('zoomIn').ariaLabel = t.zoomIn; $('zoomOut').ariaLabel = t.zoomOut; $('find').placeholder = $('find').ariaLabel = t.search; $('themes').ariaLabel = t.theme;
 $('for-tree').querySelector('h3').textContent = t.forTree;
 for (const [id, word] of Object.entries({ names: t.names, ribbon: t.ribbon, couples: t.couples })) { $(id).querySelector('span').textContent = word; $(id).querySelector('.switch').ariaLabel = word; }

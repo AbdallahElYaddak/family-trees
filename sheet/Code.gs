@@ -13,7 +13,7 @@ var CLIENT_ID = '340659361453-a55plffcoe6ltgh1ve5hl60r4gouv679.apps.googleuserco
 var SITE = 'https://abdallahelyaddak.github.io/family-trees/';
 
 /* Raised with every change to this file, together with site/js/version.js: the site tells an admin whose copy is older. */
-var VERSION = 8;
+var VERSION = 9;
 
 /* Each tab and its columns. The first column is the row's key, except in Suggestions and History, which only grow.
    A person's photo is the number of a picture in Photos. A picture is never changed: a new one gets a new number, so an undo can
@@ -1083,7 +1083,9 @@ function makeStartPage() {
     '٧. انسخ عنوان Web app الذي ينتهي بـ /exec.',
     '٨. ارجع إلى هذه الورقة، واختر من القائمة «٢. ربط الموقع»، والصق العنوان.',
     '٩. افتح الرابط الذي يظهر لك، وادخل بحسابك نفسه، ثم ادع أقاربك من شاشة «الأعضاء».',
-    'لا تشارك هذه الورقة مع أحد: الأقارب يستخدمون الموقع فقط.'];
+    'لا تشارك هذه الورقة مع أحد: الأقارب يستخدمون الموقع فقط.',
+    'شرح كل الميزات وطريقة استخدامها:',
+    SITE + 'help.html'];
   s.getRange(1, 1, lines.length, 1).setValues(lines.map(function (l) { return [l]; })).setWrap(true).setFontSize(13);
   s.getRange(1, 1, 1, 1).setFontSize(18).setFontWeight('bold');
 }
