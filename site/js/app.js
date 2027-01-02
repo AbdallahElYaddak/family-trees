@@ -1,6 +1,6 @@
 // The page: picks a theme, moves around the drawing, and opens people.
 import { SCRIPT } from './version.js';
-import { createFamily } from './model.js';
+import { createFamily, drawnName } from './model.js';
 import { drawDiagram } from './diagram.js';
 import { drawOlive, loadOlive } from './olive.js';
 import { fillProfile, fullName } from './profile.js';
@@ -16,19 +16,22 @@ const smallScreen = /Android|iPhone|iPad/i.test(navigator.userAgent);
 let family, theme = 'olive', focus = '', sel = '', folded = new Set(), drawn = null, V = { x: 0, y: 0, k: 1 }, printing = false;
 let couples = false; try { couples = localStorage.getItem('couples') === 'yes'; } catch { /* blocked */ }
 let withFaces = true; try { withFaces = localStorage.getItem('faces') !== 'no'; } catch { /* blocked */ }
+let realNames = false; try { realNames = localStorage.getItem('realNames') === 'yes'; } catch { /* blocked */ }
 const faces = createFaces({ ask: ids => session.smalls(ids), picture: id => session.photo(id), add: list => session.addSmalls(list) });
 const face = id => withFaces ? faces.of(family.get(id)?.photo) : '';
 
 /* ---------- drawing ---------- */
 
-const other = id => family.get(id)?.name || '';
+/** The name in a circle or a box. The plaque and the ribbon have the full name, which is always the real one. */
+const nameIn = id => { const p = family.get(id); return p ? drawnName(p, realNames) : ''; };
 function texts(f) {
   const p = family.get(f.i), name = f.i === family.root.id ? `${p.name} ${family.family}`.trim() : fullName(family, p);
   return { title: t.familyTree(name), full: name };
 }
 function draw() {
-  const f = family.node(focus);
-  drawn = theme === 'olive' ? drawOlive({ map, f, nameOf: other, texts, small_screen: smallScreen, face, spouses: family.spouses(f.i), unknown: t.nobody }) : drawDiagram({ map, family, folded, couples, face });
+  const f = family.node(focus); for (const n of family.nodes.values()) n.n = nameIn(n.i);
+  drawn = theme === 'olive' ? drawOlive({ map, f, nameOf: nameIn, texts, small_screen: smallScreen, face, spouses: family.spouses(f.i), unknown: t.nobody }) : drawDiagram({ map, family, folded, couples, face, nameOf: nameIn });
+  $('names').hidden = ![...family.people.values()].some(p => drawnName(p) !== p.name); $('names').textContent = realNames ? t.nicknames : t.realNames; $('names').title = realNames ? '' : t.realNamesNote;
   $('up').hidden = $('top').hidden = theme !== 'olive' || !f.p;
   $('couples').hidden = theme !== 'diagram'; $('alone').setAttribute('aria-pressed', !couples); $('married').setAttribute('aria-pressed', couples);
   $('olive').setAttribute('aria-pressed', theme === 'olive'); $('diagram').setAttribute('aria-pressed', theme === 'diagram');
@@ -176,6 +179,7 @@ $('zoomIn').onclick = () => zoom(1.4); $('zoomOut').onclick = () => zoom(1 / 1.4
 $('fit').onclick = () => { if (theme === 'diagram' && folded.size) { folded.clear(); draw(); } fit(); };
 $('up').onclick = () => setTheme('olive', family.node(focus).p); $('top').onclick = () => setTheme('olive', family.root.id);
 $('numbers').onclick = () => { $('numbers').textContent = map.classList.toggle('nonum') ? t.showNumbers : t.hideNumbers; };
+$('names').onclick = () => { realNames = !realNames; try { localStorage.setItem('realNames', realNames ? 'yes' : 'no'); } catch { /* blocked: it holds until the page is closed */ } draw(); };
 $('faces').onclick = () => { withFaces = !withFaces; try { localStorage.setItem('faces', withFaces ? 'yes' : 'no'); } catch { /* blocked: it holds until the page is closed */ } draw(); loadFaces().catch(console.error); };
 $('pdf').onclick = async () => {
   $('pdf').disabled = true; say(t.making); const file = await makePdf(map, drawn.box, drawn.probe); $('pdf').disabled = false;
@@ -212,7 +216,7 @@ function buttons() {
 function notice(text, action) { const n = $('notice'); n.textContent = ''; n.hidden = !text; if (text) n.append(text, ' ', ...(action ? [action] : [])); }
 function accepted(data) { session.keep(data); notice(''); if ($('door').open && !entering) $('door').close('in'); const p = show(data).then(() => { if (family) loadFaces().catch(console.error); if ($('profile').open && family?.get(inAddress())?.photo && !$('who').querySelector('.face img')) showProfile(true); }); buttons(); return p; }
 /** Takes the tree off the screen: someone else signed in here, or this person was removed. */
-function forget() { pictures.clear(); faces.clear(); $('faces').hidden = true; family = drawn = null; shown = role = ''; for (const d of document.querySelectorAll('dialog[open]')) if (d.id !== 'door') d.close(); map.textContent = $('chosen').textContent = $('title').textContent = ''; document.title = t.private; buttons(); }
+function forget() { pictures.clear(); faces.clear(); $('faces').hidden = $('names').hidden = true; family = drawn = null; shown = role = ''; for (const d of document.querySelectorAll('dialog[open]')) if (d.id !== 'door') d.close(); map.textContent = $('chosen').textContent = $('title').textContent = ''; document.title = t.private; buttons(); }
 
 async function refresh(asked) {
   const n = ++turn, b = $('refresh'); b.disabled = true; b.textContent = t.refreshing; if (!family) $('chosen').textContent = t.opening;

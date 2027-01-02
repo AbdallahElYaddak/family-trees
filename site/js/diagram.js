@@ -27,8 +27,8 @@ export function inkOn(c) {
 
 /* ---------- drawing ---------- */
 
-/** face(id): a person's small photo, or ''; it stands at the right of the name. couples: also draws everyone each person married, in white boxes that touch theirs. */
-export function drawDiagram({ map, family, folded, couples = false, face = () => '' }) {
+/** face(id): a person's small photo, or ''; it stands at the right of the name. nameOf(id): the name in a box. couples: also draws everyone each person married, in white boxes that touch theirs. */
+export function drawDiagram({ map, family, folded, couples = false, face = () => '', nameOf = id => family.get(id).name }) {
   const spouses = new Map(), wed = n => { if (!spouses.has(n)) spouses.set(n, couples ? family.spouses(n.i) : []); return spouses.get(n); }, more = n => n.p ? wed(n).length * SH : 0;
   const root = family.node(family.root.id), kids = n => folded.has(n.i) ? [] : n.k;
 
@@ -81,7 +81,7 @@ export function drawDiagram({ map, family, folded, couples = false, face = () =>
     const src = face(n.i), pr = hh - (R ? 7 : 2.5), side = src ? 2 * pr + (R || n.o ? 5 : 2) : 0, tx = n.x - side / 2;
     if (src) drawFace(map, e, src, n.x + hw - pr - (R || n.o ? 6 : 2.5), n.y, pr);
     const size = R ? 17 : 14, T = mk('text', { x: tx, y: n.y + 3, fill: ink, 'font-size': size, 'font-weight': 600 }, e);
-    T.textContent = R ? `${n.n} ${family.family}`.trim() : n.n;
+    T.textContent = R && nameOf(n.i) === family.root.name ? `${n.n} ${family.family}`.trim() : nameOf(n.i); // a nickname stands alone
     const m = 2 * hw - (n.o || R ? 14 : 6) - side, l = T.getComputedTextLength(); if (l > m) T.setAttribute('font-size', size * m / l);
     mk('text', { x: tx, y: n.y + hh - 2.5, fill: ink, 'font-size': 8, class: 'num' }, e).textContent = n.i;
     /* The first ancestor's stand beside the oval, everyone else's on the side their children are. */
@@ -89,7 +89,7 @@ export function drawDiagram({ map, family, folded, couples = false, face = () =>
       const p = family.get(id), x = R ? (i % 2 ? -1 : 1) * (48 + BW / 2 + 5 + (i >> 1) * CW) : n.x, y = R ? 0 : n.y + n.up * (BH / 2 + SH / 2 + i * SH);
       const c = mk('g', { class: 'n', 'data-i': id }, g), b = { class: 'sh', x: x - BW / 2, y: y - SH / 2, width: BW, height: SH, rx: 4, fill: '#fff', stroke: p.unsure ? '#d06a00' : '#555', 'stroke-width': p.unsure ? 2 : .8 }; if (p.unsure) b['stroke-dasharray'] = '6 3';
       mk('rect', b, c); const own = face(id), room = BW - 6 - (own ? SH - 2 : 0); if (own) drawFace(map, c, own, x + BW / 2 - SH / 2, y, SH / 2 - 2);
-      const w = mk('text', { x: own ? x - SH / 2 + 1 : x, y: y + 4, fill: '#1c2321', 'font-size': 12 }, c); w.textContent = p.name; const l = w.getComputedTextLength(); if (l > room) w.setAttribute('font-size', 12 * room / l);
+      const w = mk('text', { x: own ? x - SH / 2 + 1 : x, y: y + 4, fill: '#1c2321', 'font-size': 12 }, c); w.textContent = nameOf(id); const l = w.getComputedTextLength(); if (l > room) w.setAttribute('font-size', 12 * room / l);
       reach.push([x, y]);
     });
     if (folded.has(n.i) && n.k.length)

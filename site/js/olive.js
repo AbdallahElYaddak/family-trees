@@ -35,7 +35,7 @@ export function groupsOf(f, spouses) {
 
 /**
  * Draws the tree of node f into the svg.
- * nameOf(id): first name of a person; texts(f): { title, full } for the plaque and the ribbon.
+ * nameOf(id): the name of a person in a circle; texts(f): { title, full } for the plaque and the ribbon.
  * face(id): a person's small photo, or ''. spouses: the ids of everyone f married; unknown: the words for a parent who is not recorded.
  */
 export function drawOlive({ map, f, nameOf, texts, small_screen, face = () => '', spouses = [], unknown = '' }) {

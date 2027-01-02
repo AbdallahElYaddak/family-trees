@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { groupsOf } from '../site/js/olive.js';
-import { createFamily } from '../site/js/model.js';
+import { createFamily, drawnName } from '../site/js/model.js';
 
 const P = (id, name, gender, father, mother, more) => ({ id, name, gender, father, mother, ...more });
 /* 1 married 2 and then 3. 4 and 5 are 2's; 6 is 3's. 7 (son of 4) and 8 (daughter of 5) are cousins, and have 9. */
@@ -47,6 +47,9 @@ test('search by name, by name and fathers, with "ibn", and by Arabic number', ()
   const f = createFamily(data());
   assert.equal(ids(f.search('احمد')), '7'); assert.equal(ids(f.search('آدم بن أحمد بن عمر')), '9');
   assert.equal(ids(f.search('ادم عمر')), ''); assert.equal(ids(f.search('٩')), '9'); assert.equal(ids(f.search(' ')), '');
+});
+test('the graphs show the nickname when there is one, or the real names when asked', () => {
+  assert.equal(drawnName({ name: 'عمر', nickname: ' أبو خالد ' }), 'أبو خالد'); assert.equal(drawnName({ name: 'عمر', nickname: 'أبو خالد' }, true), 'عمر'); assert.equal(drawnName({ name: 'عمر', nickname: ' ' }), 'عمر'); assert.equal(drawnName({ name: 'عمر' }), 'عمر');
 });
 test('data that cannot be drawn is refused', () => {
   const swap = (id, more) => data({ people: data().people.map(p => p.id === id ? { ...p, ...more } : p) });
