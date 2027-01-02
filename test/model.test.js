@@ -67,5 +67,6 @@ test('the olive tree has a place for everyone someone married, and for children 
   };
   assert.deepEqual(see([2, 2], [2]), ['2', '']); assert.deepEqual(see([], [3]), ['3', '']); assert.deepEqual(see(['', ''], []), ['', '']);
   assert.deepEqual(see([2], [3, 2]), ['2,3', '2:1,3:0']); assert.deepEqual(see([], [3, 4]), ['3,4', '3:0,4:0']);
+  assert.deepEqual(see([2, ''], [2]), ['2', '2:1,:1']); assert.deepEqual(see([''], [2]), ['2', '2:0,:1']);
   assert.deepEqual(see([2, '', 3], []), ['2,3', '2:1,3:1,:1']); assert.deepEqual(see([2, ''], [2, 4, 4]), ['2,4', '2:1,4:0,:1']);
 });

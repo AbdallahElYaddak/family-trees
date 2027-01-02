@@ -22,8 +22,8 @@ export function loadOlive() {
  * m is '' for children whose other parent is not recorded. names has one entry, and groups none, when one trunk is enough.
  */
 export function groupsOf(f, spouses) {
-  const names = [...new Set([...f.k.map(k => k.mo), ...spouses].filter(Boolean))]; if (names.length < 2) return { names, groups: [] };
-  const unknown = f.k.filter(k => !k.mo);
+  const names = [...new Set([...f.k.map(k => k.mo), ...spouses].filter(Boolean))], unknown = f.k.filter(k => !k.mo);
+  if (names.length + (unknown.length ? 1 : 0) < 2) return { names, groups: [] };
   return { names, groups: [...names.map(m => ({ m, ks: f.k.filter(k => k.mo === m) })), ...(unknown.length ? [{ m: '', ks: unknown }] : [])] };
 }
 
