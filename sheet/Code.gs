@@ -347,6 +347,8 @@ function impossible_(t) {
     return a;
   };
   var agree = function (row, field, person) { var d = date_(row, field).differ; if (d) add('calendars_differ', person, field + row.id, d); };
+  /* Even at the most, x was younger than this at that time. more: years to allow after it. */
+  var under = function (x, then, years, more) { return Boolean(x && x.born && then && then[1] + (more || 0) - x.born[0] < years); };
   t.People.forEach(function (row) {
     agree(row, 'born', row.id); agree(row, 'died', row.id);
     var p = by[row.id], father = by[row.father], mother = by[row.mother];
@@ -361,19 +363,30 @@ function impossible_(t) {
     [father, mother].forEach(function (x) { if (x && p.born && x.born && p.born[1] <= x.born[0]) add('born_before_parent', p.id, p.born, x.born); });
     if (mother && before(mother.died, p.born)) add('born_after_mother', p.id, mother.died, p.born);
     if (father && father.died && before([0, father.died[1] + 1], p.born)) add('born_after_father', p.id, father.died, p.born);
+    /* The same without the child's birth: a parent who died too young, or before the other was old enough. A father may die before the birth. */
+    var old = most.minParentAge || 0;
+    if (!p.born) [father, mother].forEach(function (x) { if (under(x, p.died, old)) add('parent_too_young', p.id, x.born, p.died, old); });
+    if (under(father, father && father.died, old, 1)) add('parent_died_young', father.id, father.born, father.died, old);
+    if (under(mother, mother && mother.died, old)) add('parent_died_young', mother.id, mother.born, mother.died, old);
+    if (father && mother && (under(father, mother.died, old) || under(mother, father.died, old, 1))) add('parents_apart', p.id, [father.born, father.died], [mother.born, mother.died], old);
   });
   t.Marriages.forEach(function (m) {
     agree(m, 'from', m.husband); agree(m, 'to', m.husband);
     var from = date_(m, 'from').years, to = date_(m, 'to').years;
     if (before(to, from)) add('marriage_ends_first', m.husband, to, from);
-    [by[m.husband], by[m.wife]].forEach(function (x) { var a = alive(x, from); if (a && most.minMarriageAge !== null && a.most < most.minMarriageAge) add('married_too_young', x.id, x.born, from, most.minMarriageAge); });
     [from, to].forEach(function (y) {
       if (y && y[0] > now) add('year_in_future', m.husband, y, m.wife);
       [by[m.husband], by[m.wife]].forEach(function (x) {
         if (before(y, x.born)) add('married_before_born', x.id, y, x.born);
         if (before(x.died, y)) add('married_after_died', x.id, y, x.died);
+        alive(x, y);
+        if (under(x, y, most.minMarriageAge || 0)) add('married_too_young', x.id, x.born, y, most.minMarriageAge);
       });
     });
+    /* The same without a year for the marriage: both must have been old enough while both were alive. */
+    var h = by[m.husband], w = by[m.wife], ready = most.minMarriageAge || 0;
+    [h, w].forEach(function (x) { if (under(x, x.died, ready)) add('spouse_died_young', x.id, x.born, x.died, ready); });
+    if (under(h, w.died, ready) || under(w, h.died, ready)) add('spouses_apart', h.id, [h.born, h.died], [w.born, w.died], ready);
   });
   return list;
 }

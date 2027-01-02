@@ -68,6 +68,10 @@ limit is a row in the Settings tab; an empty one is switched off:
 | `minParentAge` | A parent at 12 or older |
 | `maxMotherAge` | A mother at 60 or younger |
 
+A missing year does not hide a mistake: someone who died before `minMarriageAge` cannot be
+married, someone who died before `minParentAge` cannot be a parent, and a couple must have been
+old enough while both were alive.
+
 A mistake already in the sheet does not stop other changes. Historical figures are in the site's own
 files and are not held to the unlikely limits.
 
