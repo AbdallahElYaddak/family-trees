@@ -4,9 +4,10 @@ import { fullName, safePicture } from './profile.js';
 import { DATES, convert } from './dates.js';
 import { cropBox } from './crop.js';
 import { openClone } from './clone.js';
+import { readList, writeList, wholeLink } from './contact.js';
 import { t, whole } from './text.js';
 
-const TEXT = ['name', 'surname', 'born', 'bornHijri', 'died', 'diedHijri', 'place', 'work', 'bio', 'hint'];
+const TEXT = ['name', 'surname', 'nickname', 'born', 'bornHijri', 'died', 'diedHijri', 'place', 'work', 'phones', 'links', 'bio', 'hint'];
 /** Only what was really changed, and what it replaces. Null when nothing was. */
 export function editOp(p, values) {
   const changes = {}, before = {};
@@ -16,9 +17,9 @@ export function editOp(p, values) {
 
 /**
  * dialog, body: the box. family(): the tree now. role(): 'admin' or 'member'. call(action, more): asks the script.
- * tree: its code. cloning(): '' when copying is not allowed, 'photos' when pictures are copied too. photos(): whether the tree's script knows photos. picture(id): a promise of one. done(tree): shows a new tree. link: the tree's address, to send to relatives.
+ * tree: its code. cloning(): '' when copying is not allowed, 'photos' when pictures are copied too. photos(), contact(): whether the tree's script knows photos, and nicknames, phones and links. clonePhones(): whether a copy has the phones. picture(id): a promise of one. done(tree): shows a new tree. link: the tree's address, to send to relatives.
  */
-export function createEditor({ dialog, body, family, role, call, done, say, link, outdated, photos, picture, tree, cloning }) {
+export function createEditor({ dialog, body, family, role, call, done, say, link, outdated, photos, contact, picture, tree, cloning, clonePhones }) {
   const suggesting = () => role() !== 'admin';
   const nameOf = id => { const p = family().get(id); return p ? fullName(family(), p) : `${t.number} ${id}`; };
 
@@ -53,6 +54,18 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
     const hint = () => { for (const [c, other] of [['g', 'h'], ['h', 'g']]) { const x = convert(box[other].value, other); box[c].placeholder = x && t.roughly(x); } };
     box.g.oninput = box.h.oninput = hint; hint(); d.append(el('span', '', t.date[key]), pair); return d;
   }
+  /** Phones or links: a row for each, and a button for one more. Nothing is sent when nothing was typed. */
+  function several(key, value = '') {
+    const g = el('div', 'several wide'), rows = el('div'), v = el('input'), phone = key === 'phones', most = phone ? 5 : 10; v.type = 'hidden'; v.name = key; v.value = value; g.setAttribute('role', 'group'); g.ariaLabel = t.field[key];
+    const keep = () => { v.value = writeList([...rows.children].map(r => { const [a, b] = r.querySelectorAll('input'); return { value: phone ? a.value : wholeLink(a.value), label: b.value }; })); more.hidden = rows.children.length >= most; };
+    const more = button(phone ? t.addPhone : t.addLink, '', () => { row(); rows.lastChild.querySelector('input').focus(); });
+    function row(x = { value: '', label: '' }) {
+      const r = el('div', 'one'), a = el('input'), b = el('input'), out = button('×', '', () => { r.remove(); keep(); more.focus(); });
+      a.value = x.value; a.dir = 'ltr'; a.type = phone ? 'tel' : 'text'; a.inputMode = phone ? 'tel' : 'url'; a.maxLength = phone ? 30 : 500; a.placeholder = phone ? '+20 100 000 0000' : 'https://'; a.ariaLabel = t.field[key]; a.autocomplete = b.autocomplete = 'off';
+      b.value = x.label; b.maxLength = 40; b.placeholder = phone ? t.phoneLabel : t.linkLabel; b.ariaLabel = t.label; out.ariaLabel = t.clear; a.oninput = b.oninput = keep; r.append(a, b, out); rows.append(r); more.hidden = rows.children.length >= most;
+    }
+    readList(value).forEach(row); g.append(el('span', '', t.field[key]), el('small', 'quiet', phone ? t.phonesNote : t.linksNote), rows, more, v); return g;
+  }
   function choice(key, label, options, value = '') {
     const l = el('label'), s = el('select'); s.name = key;
     for (const [v, word] of options) { const o = el('option', '', word); o.value = v; s.append(o); }
@@ -86,8 +99,8 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
 
   function edit(p) {
     const part = el('div', 'fields'), not = x => x.id !== p.id;
-    part.append(field('name', p.name), field('surname', p.surname), gender(p.gender || ''), dateField('born', p), dateField('died', p), field('place', p.place), field('work', p.work),
-      field('bio', p.bio), picker('father', t.father, p.father, x => not(x) && x.gender !== 'f'), picker('mother', t.mother, p.mother, x => not(x) && x.gender !== 'm'),
+    part.append(field('name', p.name), field('surname', p.surname), ...(contact() ? [field('nickname', p.nickname)] : []), gender(p.gender || ''), dateField('born', p), dateField('died', p), field('place', p.place), field('work', p.work),
+      ...(contact() ? [several('phones', p.phones), several('links', p.links)] : []), field('bio', p.bio), picker('father', t.father, p.father, x => not(x) && x.gender !== 'f'), picker('mother', t.mother, p.mother, x => not(x) && x.gender !== 'm'),
       tick('unsure', t.unsure, Boolean(p.unsure)), field('hint', p.hint));
     open(`${suggesting() ? t.suggestEdit : t.edit}: ${nameOf(p.id)}`, ...(suggesting() ? [el('p', 'quiet', t.suggestNote)] : []),
       form(suggesting() ? t.sendSuggestion : t.save, [part], v => {
@@ -103,7 +116,7 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
     const spouse = p.gender === 'f' ? t.husband : t.wife, other = p.gender === 'f' ? 'm' : 'f';
     const kinds = [['son', t.sonOf], ['daughter', t.daughterOf], ['spouse', spouse], ...(p.father ? [] : [['father', t.father]]), ...(p.mother ? [] : [['mother', t.mother]])];
     const part = el('div', 'fields'), which = choice('kind', t.relation, kinds, 'son'), more = el('div', 'fields wide');
-    const fresh = () => ['name', 'surname', 'born', 'died', 'place', 'work', 'bio'].map(k => DATES[k] ? dateField(k) : field(k));
+    const fresh = () => ['name', 'surname', ...(contact() ? ['nickname'] : []), 'born', 'died', 'place', 'work', ...(contact() ? ['phones', 'links'] : []), 'bio'].map(k => DATES[k] ? dateField(k) : k === 'phones' || k === 'links' ? several(k) : field(k));
     const fill = () => {
       const kind = which.querySelector('select').value, child = kind === 'son' || kind === 'daughter'; more.textContent = '';
       if (child) {
@@ -157,7 +170,7 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
     return [button(t.editMarriage, '', () => editMarriage(p, m)), ...(m.id && !m.children.length ? [button(t.removeMarriage, '', () => removeMarriage(p, m))] : [])];
   }
 
-  const clone = person => openClone({ open, run, alertLine, call, tree, person, name: person && nameOf(person.id), photos: cloning() === 'photos' });
+  const clone = person => openClone({ open, run, alertLine, call, tree, person, name: person && nameOf(person.id), photos: cloning() === 'photos', phones: clonePhones() || !contact() });
 
   /** The buttons a profile gets. */
   function actions(p) {
@@ -170,7 +183,7 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
 
   /* ---------- the admin's lists ---------- */
 
-  const show = (k, v) => v === '' || v === undefined ? t.empty : k === 'gender' ? { m: t.man, f: t.woman }[v] || v : k === 'unsure' ? t.yes : /^(father|mother|husband|wife|root|other|existing)$/.test(k) ? nameOf(v) : k === 'role' ? t.roles[v] || v : v;
+  const show = (k, v) => v === '' || v === undefined ? t.empty : k === 'gender' ? { m: t.man, f: t.woman }[v] || v : k === 'unsure' ? t.yes : /^(father|mother|husband|wife|root|other|existing)$/.test(k) ? nameOf(v) : k === 'role' ? t.roles[v] || v : k === 'phones' || k === 'links' ? readList(v).map(x => `\u2066${x.value}\u2069${x.label ? ` (${x.label})` : ''}`).join('\n') : v;
   /** A picture in a list. later: only when asked, because a long list would ask for them all. */
   function shownPicture(id, later) {
     const s = el('span', 'shown'); if (!id) { s.textContent = t.empty; return s; }
@@ -183,7 +196,7 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
     for (const k of new Set([...Object.keys(before || {}), ...Object.keys(after || {})])) {
       const a = before?.[k] ?? '', b = after?.[k] ?? ''; if (k === 'id' || k === 'key' || k === 'email' || a === b) continue;
       if (k === 'photo') { const dd = el('dd', 'pictures'); if (before) dd.append(shownPicture(a, later)); if (after) dd.append(before ? ' ← ' : '', shownPicture(b, later)); d.append(el('dt', '', t.field.photo), dd); continue; }
-      const dd = el('dd'); if (before) dd.append(el('del', '', show(k, a))); if (after) dd.append(before ? ' ← ' : '', el('ins', '', show(k, b))); d.append(el('dt', '', t.field[k] || t[k] || k), dd);
+      const many = k === 'phones' || k === 'links', dd = el('dd', many ? 'lines' : ''); if (before) dd.append(el('del', '', show(k, a))); if (after) dd.append(before && !many ? ' ← ' : '', el('ins', '', show(k, b))); d.append(el('dt', '', t.field[k] || t[k] || k), dd);
     }
     return d;
   }
@@ -234,6 +247,7 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
   /** Switches. Making the tree public is asked about first. */
   function settings(now, box, error) {
     for (const [k, s] of Object.entries(t.switches)) {
+      if (now[k] === undefined) continue; // an older script does not know it
       const c = el('article', 'card'), foot = el('div', 'foot'), on = now[k], ask = el('div');
       const save = b => run(b, error, async () => { const r = await call('setting', { key: k, on: !on }); done(r.tree); box.textContent = ''; settings(r.settings, box, error); say(t.savedChange); });
       const b = button(on ? t.turnOff : t.turnOn, '', () => {
@@ -241,7 +255,7 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
         const yes = button(t.publicYes, 'main', () => save(yes)), row = el('div', 'foot'); row.append(yes, button(t.cancel, '', () => { ask.textContent = ''; foot.hidden = false; b.focus(); }));
         foot.hidden = true; ask.replaceChildren(el('p', 'outdated', t.publicSure), row); yes.focus();
       });
-      if (k === 'clonePhotos' && !now.cloning) b.disabled = true;
+      if (/^clonePho/.test(k) && !now.cloning) b.disabled = true;
       foot.append(b); c.append(el('h3', '', `${s.name}: ${on ? t.isOn : t.isOff}`), el('p', 'quiet', s.note), foot, ask); box.append(c);
     }
   }

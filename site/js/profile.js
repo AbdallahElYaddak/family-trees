@@ -2,6 +2,7 @@
 import { t } from './text.js';
 import { el } from './dom.js';
 import { dateIn } from './dates.js';
+import { readList, callLink, whatsappLink, safeLink, siteName } from './contact.js';
 
 /** Only pictures from the web over https, from this site, or held in the data itself. */
 export function safePicture(src) {
@@ -44,9 +45,17 @@ export function fillProfile(box, family, p, { open, show, enlarge, actions = [],
   const weddings = families.map(m => [dateIn(calendar, m, 'from'), dateIn(calendar, m, 'to')].filter(Boolean));
   const typed = list => { const o = list.map(x => x.original).filter(Boolean); return o.length ? [el('small', 'quiet original', t.original(o.join(' – ')))] : []; };
   if (calendarSwitch && (dates.born || dates.died || weddings.some(w => w.length))) box.append(calendarSwitch());
+  if (p.nickname) facts.append(el('dt', '', t.field.nickname), el('dd', '', p.nickname));
   for (const k of ['born', 'died']) if (dates[k]) { const dd = el('dd', '', dates[k].text); dd.append(...typed([dates[k]])); facts.append(el('dt', '', t[k]), dd); }
   for (const k of ['place', 'work']) if (p[k]) facts.append(el('dt', '', t[k]), el('dd', '', String(p[k])));
   facts.append(el('dt', '', t.number), el('dd', '', p.id)); box.append(facts);
+
+  const out = (href, text, cls) => { const a = el(href ? 'a' : 'span', cls, text); if (href) a.href = href; if (/^http/.test(href)) { a.target = '_blank'; a.rel = 'noopener noreferrer'; } return a; };
+  const reach = [...readList(p.phones).map(x => {
+    const li = el('li'), n = out(callLink(x.value), x.value), w = whatsappLink(x.value); n.dir = 'ltr';
+    if (x.label) li.append(el('span', 'quiet', `${x.label}:`)); li.append(n); if (w) li.append(out(w, t.whatsapp, 'chip')); return li;
+  }), ...readList(p.links).map(x => { const li = el('li'), href = safeLink(x.value), a = out(href, x.label || (href ? siteName(href) : x.value)); if (!x.label) a.dir = 'ltr'; li.append(a); return li; })];
+  if (reach.length) { const ul = el('ul', 'reach'); ul.append(...reach); section(t.contact, ul); }
 
   if (p.bio) section(t.about, el('p', 'bio', p.bio));
   const father = family.get(p.father), mother = family.get(p.mother);

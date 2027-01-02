@@ -28,8 +28,8 @@ export async function copyTree({ from, person, source, target, tell, going }) {
   return { people, photos: here, missing: wanted.length - here };
 }
 
-/** The steps in the box. person: whose branch, or null. open, run, alertLine: the editor's own. photos: whether pictures are copied too. */
-export function openClone({ open, run, alertLine, call, tree, person, name, photos }) {
+/** The steps in the box. person: whose branch, or null. open, run, alertLine: the editor's own. photos, phones: whether these are copied too. */
+export function openClone({ open, run, alertLine, call, tree, person, name, photos, phones }) {
   const steps = el('ol', 'steps'), i = el('input'), l = el('label'), place = el('div', 'progress'), error = alertLine(), one = el('li'), three = el('li'); let target = null, last = '';
   place.setAttribute('role', 'status');
   if (TEMPLATE) { const a = el('a', '', t.cloneTemplate); a.href = TEMPLATE; a.target = '_blank'; a.rel = 'noopener'; one.append(a); } else one.textContent = t.cloneAsk;
@@ -54,5 +54,5 @@ export function openClone({ open, run, alertLine, call, tree, person, name, phot
   };
   const b = button(t.cloneStart, 'main', () => run(b, error, go)), foot = el('div', 'foot'); foot.append(b);
   i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (!b.disabled) b.click(); } };
-  open(person ? `${t.cloneBranch}: ${name}` : t.clone, el('p', '', t.cloneNote), ...(person ? [el('p', 'quiet', t.cloneBranchNote)] : []), ...(photos ? [] : [el('p', 'quiet', t.cloneNoPhotos)]), steps, place, error, foot);
+  open(person ? `${t.cloneBranch}: ${name}` : t.clone, el('p', '', t.cloneNote), ...(person ? [el('p', 'quiet', t.cloneBranchNote)] : []), ...(photos ? [] : [el('p', 'quiet', t.cloneNoPhotos)]), ...(phones ? [] : [el('p', 'quiet', t.cloneNoPhones)]), steps, place, error, foot);
 }

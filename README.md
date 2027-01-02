@@ -30,6 +30,7 @@ node scripts/mutate-sheet.js  takes each check out of the sheet's script and see
 | `site/js/session.js` | Signing in, asking a tree's script, and the copy kept on the device |
 | `site/js/editor.js` | Forms, suggestions, members and history |
 | `site/js/crop.js` | Choosing the square of a picture that is kept |
+| `site/js/contact.js` | Phone numbers and links: how they are kept and opened |
 | `site/js/faces.js` | Photos in the drawn tree |
 | `site/js/clone.js` | Copying a tree, or a branch, into the person's own new tree |
 | `site/js/config.js` | The site's Google client, and the link of the empty sheet new admins copy |
@@ -51,6 +52,13 @@ node scripts/mutate-sheet.js  takes each check out of the sheet's script and see
 - Photos are in the same private sheet. The script gives one only to people who may read the tree,
   and one that is not in the tree, suggested or replaced, only to an admin. They are not kept on the device.
 - «الإعدادات» in «إدارة»: a switch lets anyone with the link read the tree, others allow copying. All are off at first.
+
+## Phones and links
+
+`phones` and `links` in the People tab hold one in each line, then ` | ` and a short label when it
+has one: `+20 100 000 0000 | جوال`. At most 5 phones and 10 links. Only signed-in members get them;
+the script takes them out of what it gives to visitors of a public tree. A copy has the links, and
+the phones only when `clonePhones` is on. A tree made earlier gets the new columns with its next change.
 
 ## Photos
 
