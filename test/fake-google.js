@@ -28,7 +28,7 @@ export function world({ code = CODE, answers = ['سالم', 'التجريبي'],
   const stored = v => v[0] === "'" ? v.slice(1) : v[0] === '=' ? '#RAN#' : v;
   const sheet = name => {
     const d = []; let grid = 1000, wide = 26; const self = { d, getMaxColumns: () => wide, deleteColumns(at, n) { wide -= n; }, insertColumnsAfter(_, n) { wide += n; }, getMaxRows: () => Math.max(grid, d.length), insertRowsAfter(_, n) { grid = self.getMaxRows() + n; }, getName: () => name, clear() { d.length = 0; return self; }, getLastRow: () => d.length, setFrozenRows() {}, setColumnWidth() {}, setRightToLeft: () => self,
-      setName(n) { tabs.delete(name); name = n; tabs.set(n, self); return self; }, deleteRow(r) { d.splice(r - 1, 1); },
+      setName(n) { tabs.delete(name); name = n; tabs.set(n, self); return self; }, deleteRow(r) { d.splice(r - 1, 1); }, deleteRows(r, n) { if (r < 2 || r + n - 1 > d.length) throw new Error('outside the sheet'); d.splice(r - 1, n); },
       getRange: (r, c, h, w) => { if (r + h - 1 > self.getMaxRows() || c + w - 1 > wide) throw new Error('outside the sheet'); const range = {
         getValues: () => { if (name === 'Photos') self.read = Math.max(self.read || 0, h * w); return range.getDisplayValues(); },
         getDisplayValues: () => Array.from({ length: h }, (_, i) => Array.from({ length: w }, (_, j) => String((d[r - 1 + i] || [])[c - 1 + j] ?? ''))),

@@ -4,6 +4,7 @@ import { fullName, safePicture } from './profile.js';
 import { DATES, convert } from './dates.js';
 import { cropBox } from './crop.js';
 import { openClone } from './clone.js';
+import { openMerge } from './merge-box.js';
 import { readList, writeList, wholeLink } from './contact.js';
 import { t, whole } from './text.js';
 
@@ -183,11 +184,11 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
 
   /* ---------- the admin's lists ---------- */
 
-  const show = (k, v) => v === '' || v === undefined ? t.empty : k === 'gender' ? { m: t.man, f: t.woman }[v] || v : k === 'unsure' ? t.yes : /^(father|mother|husband|wife|root|other|existing)$/.test(k) ? nameOf(v) : k === 'role' ? t.roles[v] || v : k === 'phones' || k === 'links' ? readList(v).map(x => `\u2066${x.value}\u2069${x.label ? ` (${x.label})` : ''}`).join('\n') : v;
+  const show = (k, v, nameOf_ = nameOf) => v === '' || v === undefined ? t.empty : k === 'gender' ? { m: t.man, f: t.woman }[v] || v : k === 'unsure' ? t.yes : /^(father|mother|husband|wife|root|other|existing)$/.test(k) ? nameOf_(v) : k === 'role' ? t.roles[v] || v : k === 'phones' || k === 'links' ? readList(v).map(x => `\u2066${x.value}\u2069${x.label ? ` (${x.label})` : ''}`).join('\n') : v;
   /** A picture in a list. later: only when asked, because a long list would ask for them all. */
-  function shownPicture(id, later) {
+  function shownPicture(id, later, from = picture) {
     const s = el('span', 'shown'); if (!id) { s.textContent = t.empty; return s; }
-    const load = () => { s.textContent = t.loading; picture(id).then(src => { const i = el('img'); i.src = safePicture(src); i.alt = t.field.photo; s.replaceChildren(i); }, e => { s.textContent = t.refused(e, nameOf); }); };
+    const load = () => { s.textContent = t.loading; from(id).then(src => { const i = el('img'); i.src = safePicture(src); i.alt = t.field.photo; s.replaceChildren(i); }, e => { s.textContent = t.refused(e, nameOf); }); };
     if (later) s.append(button(t.showPhoto, '', load)); else load(); return s;
   }
   /** One line for each thing that differs: its name, the old value and the new one. */
@@ -200,11 +201,15 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
     }
     return d;
   }
+  /** One value, as it shows in a list. theirs: { nameOf, picture } when it is from another tree. */
+  const shown = (k, v, theirs = {}) => k === 'photo' ? shownPicture(v, true, theirs.picture) : el('span', 'value', show(k, v, theirs.nameOf));
+  const merge = () => openMerge({ open, run, alertLine, call, tree, family, done, shown });
   const date = s => new Date(s).toLocaleString('ar-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' });
 
   async function list(name) {
     const tabs = el('div', 'tabs'), box = el('div'), error = alertLine(); tabs.setAttribute('role', 'group');
     for (const [k, word] of [['suggestions', t.suggestions], ['members', t.members], ['history', t.history], ['settings', t.settings]]) { const b = button(word, '', () => list(k)); b.setAttribute('aria-pressed', k === name); tabs.append(b); }
+    tabs.append(button(t.merge, '', merge));
     box.append(el('p', 'quiet', t.loading)); open(t.manage, tabs, error, box);
     let data; try { data = await call(name); } catch (e) { if (box.isConnected) { box.textContent = ''; if (e.code !== 'closed') error.textContent = t.refused(e, nameOf); } return; }
     if (!box.isConnected) return; // another list was opened meanwhile
@@ -267,7 +272,12 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
       c.append(el('h3', '', `${h.change}. ${t.changes[what] || what}${what === 'undo' ? ` ${n}` : ''}`), el('p', 'quiet', `${whole(h.by)} · ${whole(date(h.when))}`));
       if (what === 'suggestion') c.append(el('p', 'quiet', t.suggestedBy(h.what.split(' by ')[1])));
       if (what === 'copy') c.append(el('p', '', n ? t.copiedBranch(nameOf(n)) : t.copiedAll));
-      for (const r of h.rows) { const x = r.after || r.before; if (r.tab === 'Settings' && t.switches[r.key]) { c.append(el('p', '', `${t.switches[r.key].name}: ${x.value === 'yes' ? t.isOn : t.isOff}`)); continue; } c.append(el('p', '', r.tab === 'People' ? x.name : r.tab === 'Members' ? x.email : r.tab === 'Marriages' ? t.marriage : t.firstAncestor), differences(r.before, r.after, true)); }
+      const rows = h.rows.filter(r => r.tab !== 'Origins'); let c_ = c; // where people came from is for the site, not for reading
+      if (what === 'merge') {
+        const n_ = (tab, added) => rows.filter(r => r.tab === tab && !r.before === added).length, more = el('details'); c_ = el('div');
+        if (h.what.length > 6) c.append(el('p', '', h.what.slice(6))); c.append(el('p', '', t.mergeCounts(n_('People', true), n_('People', false), rows.filter(r => r.tab === 'Marriages').length))); more.append(el('summary', '', t.details), c_); c.append(more);
+      }
+      for (const r of rows) { const x = r.after || r.before; if (r.tab === 'Settings' && t.switches[r.key]) { c_.append(el('p', '', `${t.switches[r.key].name}: ${x.value === 'yes' ? t.isOn : t.isOff}`)); continue; } c_.append(el('p', '', r.tab === 'People' ? x.name : r.tab === 'Members' ? x.email : r.tab === 'Marriages' ? t.marriage : t.firstAncestor), differences(r.before, r.after, true)); }
       if (h.undone) c.append(el('p', 'quiet', t.undoneBy(h.undone)));
       else if (h.fixed) { /* there is nothing to undo here */ }
       else if (h.newer) c.append(el('p', 'quiet', t.newerChange(h.newer)));

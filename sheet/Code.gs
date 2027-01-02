@@ -13,7 +13,7 @@ var CLIENT_ID = '340659361453-a55plffcoe6ltgh1ve5hl60r4gouv679.apps.googleuserco
 var SITE = 'https://abdallahelyaddak.github.io/family-trees/';
 
 /* Raised with every change to this file, together with site/js/version.js: the site tells an admin whose copy is older. */
-var VERSION = 6;
+var VERSION = 7;
 
 /* Each tab and its columns. The first column is the row's key, except in Suggestions and History, which only grow.
    A person's photo is the number of a picture in Photos. A picture is never changed: a new one gets a new number, so an undo can
@@ -24,7 +24,7 @@ var TABS = {
   Members: ['email', 'role'],
   Settings: ['key', 'value', 'note'],
   Photos: ['id', 'person', 'when', 'by', 'picture', 'small'],
-  Origins: ['id', 'origin'], // for someone copied here: the tree and the number they first had, so that trees can be compared later
+  Origins: ['id', 'origin'], // for someone copied or merged here: the trees and numbers they had before, with a space between them, so that trees can be compared
   Suggestions: ['id', 'when', 'by', 'op', 'status', 'decidedBy', 'decidedAt'],
   History: ['change', 'when', 'by', 'what', 'tab', 'key', 'before', 'after', 'undone']
 };
@@ -66,7 +66,11 @@ var ACTIONS = {
   copyPhotos: { role: 'member', run: copyPhotos_ },
   cloned: { role: 'admin', run: cloned_ },
   paste: { role: 'admin', run: paste_ },
-  pastePhotos: { role: 'admin', run: pastePhotos_ }
+  pastePhotos: { role: 'admin', run: pastePhotos_ },
+  whole: { role: 'admin', run: whole_ },
+  wholePhotos: { role: 'admin', run: pictures_ },
+  mergePhotos: { role: 'admin', run: mergePhotos_ },
+  merge: { role: 'admin', run: mergeTree_ }
 };
 
 function doPost(e) {
@@ -470,25 +474,28 @@ function refuseNew_(known, t) {
 /** Checks the result in memory first, then writes it and its history. Returns the change's number. */
 function apply_(puts, t, who, what) {
   var undoing = puts.some(function (p) { return Object.prototype.hasOwnProperty.call(p, 'expect'); }), known = undoing ? null : impossible_(t);
+  var at = index_(t), removed = new Set();
   var steps = puts.map(function (p) {
-    var old = find_(t, p.tab, p.key), before = old ? copy_(old) : null;
+    var old = at.get(p.tab, p.key), before = old ? copy_(old) : null;
     if (Object.prototype.hasOwnProperty.call(p, 'expect') && pack_(p.tab, before) !== (p.expect && pack_(p.tab, JSON.parse(p.expect)))) throw fail_('changed_meanwhile', p.key);
-    if (!p.row) t[p.tab] = t[p.tab].filter(function (r) { return r !== old; });
+    if (!p.row) { removed.add(old); at.put(p.tab, p.key, undefined); }
     else if (old) TABS[p.tab].forEach(function (f) { old[f] = p.row[f]; });
-    else { var fresh = copy_(p.row); t[p.tab].push(fresh); old = fresh; }
+    else { var fresh = copy_(p.row); t[p.tab].push(fresh); at.put(p.tab, p.key, fresh); old = fresh; }
     return { tab: p.tab, key: p.key, before: pack_(p.tab, before), after: pack_(p.tab, p.row), old: old, row: p.row };
   });
+  if (removed.size) steps.forEach(function (s) { if (!s.row && !removed.has(s.tab)) { removed.add(s.tab); t[s.tab] = t[s.tab].filter(function (r) { return !removed.has(r); }); } });
   validate_(t);
   if (known) refuseNew_(known, t); // an undo only puts back what was accepted before
   if (puts.some(function (p) { return p.tab === 'People'; })) heads_();
   var number = String(rows_('History').reduce(function (m, r) { return Math.max(m, Number(r.change) || 0); }, 0) + 1), when = new Date().toISOString();
-  steps.filter(function (s) { return s.row; }).forEach(function (s) {
-    if (s.old.row_) write_(s.tab, s.old.row_, s.old); else { s.old.row_ = append_(s.tab, s.old); }
-  });
-  steps.filter(function (s) { return !s.row; }).sort(function (a, b) { return b.old.row_ - a.old.row_; }).forEach(function (s) { sheet_(s.tab).deleteRow(s.old.row_); });
-  steps.forEach(function (s) {
-    append_('History', { change: number, when: when, by: who.email, what: what, tab: s.tab, key: s.key, before: s.before, after: s.after, undone: '' });
-  });
+  var made = {}, changed = {}, gone = {}; // together for each tab: a merge can have a thousand rows, and one by one they would take minutes
+  steps.forEach(function (s) { var to = !s.row ? gone : s.old.row_ ? changed : made, l = to[s.tab] = to[s.tab] || []; if (l.indexOf(s.old) < 0) l.push(s.old); });
+  Object.keys(changed).forEach(function (tab) { writeAll_(tab, changed[tab]); });
+  Object.keys(made).forEach(function (tab) { appendAll_(tab, made[tab]); });
+  Object.keys(gone).forEach(function (tab) { deleteAll_(tab, gone[tab]); });
+  appendAll_('History', steps.map(function (s) {
+    return { change: number, when: when, by: who.email, what: what, tab: s.tab, key: s.key, before: s.before, after: s.after, undone: '' };
+  }));
   return number;
 }
 
@@ -601,6 +608,11 @@ function photoRow_(id) {
   var at = s.getRange(2, 1, n, 1).getValues().map(function (r) { return String(r[0]); }).indexOf(id);
   return at < 0 ? 0 : at + 2;
 }
+/** Every picture's number and whose it is, without the pictures themselves. */
+function photoOwners_() {
+  var s = sheet_('Photos'), n = s ? s.getLastRow() - 1 : 0;
+  return n < 1 ? [] : s.getRange(2, 1, n, 2).getValues().map(function (r, i) { return { id: String(r[0]), person: String(r[1]), row_: i + 2 }; });
+}
 function dropPhoto_(id) { var r = photoRow_(id); if (r) sheet_('Photos').deleteRow(r); }
 
 /** One picture. Only an admin sees one that is not in the tree: suggested, or replaced. */
@@ -669,14 +681,16 @@ function branch_(t, id) {
   return { keep: keep, top: top };
 }
 
+/** This tree's own number, made when it is first needed. */
+function identity_() { var v = setting_('identity'); if (!v) { v = Utilities.getUuid(); append_('Settings', { key: 'identity', value: v, note: NOTES.identity }); } return v; }
+function origins_() { var o = {}; if (sheet_('Origins')) rows_('Origins').forEach(function (r) { o[r.id] = r.origin; }); return o; }
+
 /** Everything of the tree, or of one person's branch, for a tree of the asker's own. Members, suggestions and history are never given. */
 function copyOut_(req, who) {
   return locked_(function () {
     mayCopy_();
     var t = load_(), root = setting_('root'), id = req.person ? short_(req.person) : '', b = id ? branch_(t, id) : null, first = b ? b.top : root;
-    var inside = function (x) { return x && (!b || b.keep[x]) ? x : ''; }, identity = setting_('identity'), from = {}, photos = setting_('clonePhotos') === 'yes', phones = setting_('clonePhones') === 'yes';
-    if (!identity) { identity = Utilities.getUuid(); append_('Settings', { key: 'identity', value: identity, note: NOTES.identity }); }
-    if (sheet_('Origins')) rows_('Origins').forEach(function (r) { from[r.id] = r.origin; });
+    var inside = function (x) { return x && (!b || b.keep[x]) ? x : ''; }, identity = identity_(), from = origins_(), photos = setting_('clonePhotos') === 'yes', phones = setting_('clonePhones') === 'yes';
     var out = {
       root: first, family: first === root ? setting_('family') : find_(t, 'People', first).surname,
       people: t.People.filter(function (p) { return inside(p.id); }).map(function (p) {
@@ -695,6 +709,9 @@ function copyOut_(req, who) {
 /** Several pictures at once. Only those in the tree. */
 function copyPhotos_(req) {
   mayCopy_(); if (setting_('clonePhotos') !== 'yes') throw fail_('clone_off');
+  return pictures_(req);
+}
+function pictures_(req) {
   var wanted = {}; (Array.isArray(req.photos) ? req.photos : []).slice(0, BATCH).forEach(function (id) { wanted[String(id)] = true; });
   return rows_('People').filter(function (p) { return p.photo && wanted[p.photo]; }).map(function (p) {
     var r = photoRow_(p.photo), found = r ? sheet_('Photos').getRange(r, 1, 1, TABS.Photos.length).getValues()[0] : [];
@@ -721,8 +738,7 @@ function cloned_() {
   return { state: t.People.length === 1 && !t.Marriages.length && !waiting_().length ? 'new' : 'used' };
 }
 function missing_(t) {
-  var s = sheet_('Photos'), n = s ? s.getLastRow() - 1 : 0, here = {};
-  if (n > 0) s.getRange(2, 1, n, 1).getValues().forEach(function (r) { here[String(r[0])] = true; });
+  var here = {}; photoOwners_().forEach(function (r) { here[r.id] = true; });
   return t.People.filter(function (p) { return p.photo && !here[p.photo]; }).map(function (p) { return p.photo; });
 }
 
@@ -739,7 +755,7 @@ function paste_(req, who) {
     };
     t.People = req.people.map(function (p) {
       var row = tidy(p, TABS.People), origin = String(p.origin);
-      if (row.photo && !/^[0-9a-f-]{36}$/.test(row.photo) || !/^[0-9a-f-]{36}:[^\s]{1,20}$/.test(origin)) throw fail_('bad_clone');
+      if (row.photo && !PHOTO_ID.test(row.photo) || !ORIGIN.test(origin)) throw fail_('bad_clone');
       origins.push({ id: row.id, origin: origin }); photo = photo || Boolean(row.photo); return row;
     });
     t.Marriages = req.marriages.map(function (m) { return tidy(m, TABS.Marriages); });
@@ -756,7 +772,7 @@ function paste_(req, who) {
 /** Writes all of a tab's rows at once: one by one would take minutes. */
 function fill_(tab, rows) {
   if (!rows.length) return;
-  room_(sheet_(tab), rows.length + 1).getRange(2, 1, rows.length, TABS[tab].length).setValues(rows.map(function (o) { return TABS[tab].map(function (f) { return text_(o[f]); }); }));
+  room_(sheet_(tab), rows.length + 1).getRange(2, 1, rows.length, TABS[tab].length).setValues(cells_(tab, rows));
 }
 
 /** Pictures of a copy. done: no more will come, so a person whose picture is missing has none. */
@@ -773,6 +789,91 @@ function pastePhotos_(req, who) {
     t.People.forEach(function (p) { if (c.photos.indexOf(p.photo) >= 0) { p.photo = ''; write_('People', p.row_, p); } });
     sheet_('Settings').deleteRow(find_(t, 'Settings', 'copying').row_);
     return { state: 'used', people: t.People.length, photos: [] };
+  });
+}
+
+/* ---------- merging: this tree takes what its admin chose from another tree of theirs ---------- */
+
+var PHOTO_ID = /^[0-9a-f-]{36}$/, ORIGIN = /^[0-9a-f-]{36}:[^\s]{1,20}( [0-9a-f-]{36}:[^\s]{1,20}){0,14}$/, NEW = /^new:[^\s]{1,20}$/, WAITS = '(merge)';
+
+/** All of the tree, for its admin to compare with another one. The site does the comparing; see site/js/merge.js. */
+function whole_() {
+  return locked_(function () {
+    var t = load_(), identity = identity_(), from = origins_(), full = function (tab) { return t[tab].map(function (r) { var o = {}; TABS[tab].forEach(function (f) { if (r[f] !== '') o[f] = r[f]; }); return o; }); };
+    var people = full('People'); people.forEach(function (p) { if (from[p.id]) p.origin = from[p.id]; });
+    return { identity: identity, title: setting_('title'), family: setting_('family'), root: setting_('root'), people: people, marriages: full('Marriages') };
+  });
+}
+
+/**
+ * Pictures come before the merge that needs them, and are nobody's until then. want: the numbers of all that are needed;
+ * the answer says which are not here yet. Those left by a merge that never came are removed.
+ */
+function mergePhotos_(req, who) {
+  return locked_(function () {
+    photoPlace_();
+    var here = {}, want = Array.isArray(req.want) ? req.want.map(String) : null, used = {}; rows_('People').forEach(function (p) { used[p.photo] = true; });
+    var all = photoOwners_(); all.forEach(function (r) { here[r.id] = true; });
+    if (want) { deleteAll_('Photos', all.filter(function (r) { return r.person === WAITS && !used[r.id] && want.indexOf(r.id) < 0; })); return { need: want.filter(function (id) { return !here[id]; }) }; }
+    (Array.isArray(req.photos) ? req.photos : []).slice(0, BATCH).forEach(function (x) {
+      var id = String(x && x.id), small = String(x && x.small || ''); if (!PHOTO_ID.test(id) || !picture_(String(x.picture))) throw fail_('bad_photo');
+      if (here[id]) return; here[id] = true;
+      append_('Photos', { id: id, person: WAITS, when: new Date().toISOString(), by: who.email, picture: String(x.picture), small: small_(small) ? small : '' });
+    });
+    return {};
+  });
+}
+
+/**
+ * add: new people, [{ key: 'new:…', father, mother, facts, origin }]. edits: [{ id, changes, before }]. couples: [{ husband, wife, facts }].
+ * marriages: [{ id, changes, before }]. origins: [{ id, origin }], for people who were confirmed to be the same.
+ * A parent, husband or wife is a number here or the key of someone new. All of it is one change, so one undo takes it back.
+ * What comes was read from another sheet, so each value is checked like one typed here.
+ */
+function mergeTree_(req, who) {
+  return locked_(function () {
+    var list = function (k) { if (!Array.isArray(req[k])) throw fail_('bad_merge'); return req[k]; }, adds = list('add'), edits = list('edits'), couples = list('couples'), marriages = list('marriages'), known = list('origins');
+    ownTab_('Origins'); var t = load_(); t.Origins = rows_('Origins');
+    var ids = {}, keys = {}, rows = {}, puts = [], photos = {}, next = Number(nextId_(t, 'People')), nextM = Number(nextId_(t, 'Marriages')), here = {}, pairs = {}, at = index_(t);
+    photoOwners_().forEach(function (r) { here[r.id] = true; });
+    adds.forEach(function (a) { var k = String(a && a.key); if (!NEW.test(k) || ids[k]) throw fail_('bad_merge'); ids[k] = String(next++); keys[ids[k]] = k; });
+    var ref = function (v) { v = String(v || ''); if (!v) return ''; if (NEW.test(v)) { if (!ids[v]) throw fail_('bad_merge'); return ids[v]; } if (!at.get('People', v)) throw fail_('no_such_person', v); return v; };
+    var named = function (who_, fn) { try { return fn(); } catch (e) { if (e.code && !e.person) e.person = who_; throw e; } };
+    var some = function (facts, fields) { return Object.keys(facts || {}).length ? clean_(facts, fields) : {}; };
+    var take = function (facts, id) { if (!facts.photo) return; if (!here[facts.photo]) throw fail_('no_photo'); photos[facts.photo] = id; };
+    var from = function (v) { v = String(v); if (!ORIGIN.test(v)) throw fail_('bad_merge'); return v; };
+    var origins = known.map(function (o) { if (!at.get('People', o && o.id)) throw fail_('no_such_person'); return { id: String(o.id), origin: from(o.origin) }; });
+    adds.forEach(function (a) {
+      named(a.key, function () {
+        var row = { id: ids[a.key] }, f = some(a.facts, EDITABLE); EDITABLE.forEach(function (k) { row[k] = f[k] || ''; });
+        row.father = ref(a.father); row.mother = ref(a.mother); take(f, row.id); rows[row.id] = row; origins.push({ id: row.id, origin: from(a.origin) });
+      });
+    });
+    edits.forEach(function (e) {
+      var p = at.get('People', e && e.id); if (!p) throw fail_('no_such_person'); if (rows[p.id]) throw fail_('bad_merge');
+      named(p.id, function () {
+        var c = clean_(e.changes, EDITABLE); ['father', 'mother'].forEach(function (s) { if (c[s]) c[s] = ref(c[s]); }); take(c, p.id); rows[p.id] = merge_(p, c, e.before || {});
+      });
+    });
+    Object.keys(rows).forEach(function (id) { puts.push({ tab: 'People', key: id, row: rows[id] }); });
+    couples.forEach(function (c) {
+      var h = ref(c && c.husband), w = ref(c && c.wife); if (!h || !w) throw fail_('bad_merge'); if (pairs[h + ' ' + w]) return; pairs[h + ' ' + w] = true; unmarried_(t, h, w);
+      var f = named(keys[h] || h, function () { return some(c.facts, TABS.Marriages.slice(3)); }), row = { id: String(nextM++), husband: h, wife: w }; TABS.Marriages.slice(3).forEach(function (k) { row[k] = f[k] || ''; });
+      puts.push({ tab: 'Marriages', key: row.id, row: row });
+    });
+    marriages.forEach(function (e) {
+      var m = find_(t, 'Marriages', e && e.id); if (!m) throw fail_('no_such_marriage'); if (pairs[m.id]) throw fail_('bad_merge'); pairs[m.id] = true;
+      puts.push({ tab: 'Marriages', key: m.id, row: named(m.husband, function () { return merge_(m, clean_(e.changes, TABS.Marriages.slice(3)), e.before || {}); }) });
+    });
+    if (!puts.length) throw fail_('nothing_to_change');
+    /* A father above the first ancestor becomes the first ancestor, and his own father after him. */
+    var root = copy_(find_(t, 'Settings', 'root')), top = root.value, up = function (id) { return (rows[id] || find_(t, 'People', id) || {}).father; }, seen = {};
+    if (rows[top] && !find_(t, 'People', top).father) while (up(top) && !seen[top]) { seen[top] = true; top = up(top); }
+    if (top !== root.value) { root.value = top; puts.push({ tab: 'Settings', key: 'root', row: root }); }
+    origins.forEach(function (o) { var old = at.get('Origins', o.id); if (!old || old.origin !== o.origin) puts.push({ tab: 'Origins', key: o.id, row: o }); });
+    try { apply_(puts, t, who, ('merge ' + short_(req.title)).trim()); } catch (e) { if (keys[e.person]) e.person = keys[e.person]; throw e; }
+    photoOwners_().forEach(function (r) { if (r.person === WAITS && photos[r.id]) sheet_('Photos').getRange(r.row_, 2, 1, 1).setValues([[text_(photos[r.id])]]); });
+    return { tree: view_(load_(), who) };
   });
 }
 
@@ -803,7 +904,8 @@ function member_(req, who) {
  */
 function history_() {
   var list = [], by = {}, touched = {}, t = load_();
-  rows_('History').forEach(function (r) {
+  var rows = rows_('History'); withOrigins_(t, rows);
+  rows.forEach(function (r) {
     var k = r.tab + ' ' + r.key; if (r.tab) (touched[k] = touched[k] || []).unshift(r.change);
     if (!by[r.change]) { by[r.change] = { change: r.change, when: r.when, by: r.by, what: r.what, undone: r.undone, rows: [], fixed: FIXED.test(r.what) || undefined }; list.push(by[r.change]); }
     if (r.tab) by[r.change].rows.push({ tab: r.tab, key: r.key, before: r.before ? JSON.parse(r.before) : null, after: r.after ? JSON.parse(r.after) : null });
@@ -813,10 +915,10 @@ function history_() {
     for (var odd = false, m; (m = /^undo (.+)$/.exec(by[n].what)) && Number(m[1]) > Number(h); n = m[1]) odd = !odd;
     return !odd;
   };
-  list = list.reverse().slice(0, 100);
+  var at = index_(t); list = list.reverse().slice(0, 100);
   list.filter(function (h) { return !h.undone; }).forEach(function (h) {
     h.rows.forEach(function (r) {
-      if (pack_(r.tab, find_(t, r.tab, r.key)) === pack_(r.tab, r.after)) return;
+      if (pack_(r.tab, at.get(r.tab, r.key)) === pack_(r.tab, r.after)) return;
       var later = touched[r.tab + ' ' + r.key].filter(function (n) { return Number(n) > Number(h.change) && stands(n, h.change); })[0] || 'sheet';
       if (!h.newer || h.newer === 'sheet' || Number(later) > Number(h.newer)) h.newer = later;
     });
@@ -828,15 +930,19 @@ function history_() {
    where making a tree public is asked about first. */
 var FIXED = /^(copy|clone|setting)( |$)/;
 
+/** A merge also writes where people came from. That tab is read only when one of these rows is from it. */
+function withOrigins_(t, rows) { if (rows.some(function (r) { return r.tab === 'Origins'; })) t.Origins = rows_('Origins'); }
+
 /** Puts back what a change replaced. Refused when any of it was changed again since. */
 function undo_(req, who) {
   return locked_(function () {
     var recs = rows_('History').filter(function (r) { return r.change === String(req.change); });
     if (!recs.length || recs[0].undone || FIXED.test(recs[0].what)) throw fail_('not_waiting');
-    var t = load_(), number = apply_(recs.slice().reverse().map(function (r) {
+    var t = load_(); withOrigins_(t, recs);
+    var number = apply_(recs.slice().reverse().map(function (r) {
       return { tab: r.tab, key: r.key, row: r.before ? JSON.parse(r.before) : null, expect: r.after };
     }), t, who, 'undo ' + req.change);
-    recs.forEach(function (r) { r.undone = number; write_('History', r.row_, r); });
+    recs.forEach(function (r) { r.undone = number; }); writeAll_('History', recs);
     return { tree: view_(load_(), who), history: history_() };
   });
 }
@@ -861,6 +967,11 @@ function rows_(tab) {
 }
 function load_() { var t = {}; KEPT.forEach(function (tab) { t[tab] = rows_(tab); }); return t; }
 function find_(t, tab, key) { var k = TABS[tab][0]; return t[tab].filter(function (r) { return r[k] === String(key); })[0]; }
+/** The same for many rows: each tab is read through once, not once for every row. */
+function index_(t) {
+  var tabs = {}, of = function (tab) { if (!tabs[tab]) { tabs[tab] = new Map(); var k = TABS[tab][0]; t[tab].forEach(function (r) { if (!tabs[tab].has(r[k])) tabs[tab].set(r[k], r); }); } return tabs[tab]; };
+  return { get: function (tab, key) { return of(tab).get(String(key)); }, put: function (tab, key, row) { of(tab).set(String(key), row); } };
+}
 function setting_(key) { var r = rows_('Settings').filter(function (s) { return s.key === key; })[0]; return r ? r.value.trim() : ''; }
 function copy_(o) { return JSON.parse(JSON.stringify(o)); }
 function pack_(tab, row) { if (!row) return ''; var o = {}; TABS[tab].forEach(function (f) { o[f] = row[f] === undefined ? '' : row[f]; }); return JSON.stringify(o); } // a row kept before a column was added lacks it
@@ -875,6 +986,19 @@ function nextId_(t, tab) {
 function text_(v) { v = String(v === undefined || v === null ? '' : v); return v === '' ? '' : "'" + v; }
 function write_(tab, row, o) { sheet_(tab).getRange(row, 1, 1, TABS[tab].length).setValues([TABS[tab].map(function (f) { return text_(o[f]); })]); }
 function append_(tab, o) { var row = sheet_(tab).getLastRow() + 1; room_(sheet_(tab), row); write_(tab, row, o); return row; }
+
+/** Rows that stand one under the other, in groups. */
+function runs_(rows) {
+  var out = []; rows.slice().sort(function (a, b) { return a.row_ - b.row_; }).forEach(function (r) { var l = out[out.length - 1]; if (l && l[l.length - 1].row_ === r.row_ - 1) l.push(r); else out.push([r]); });
+  return out;
+}
+function cells_(tab, rows) { return rows.map(function (o) { return TABS[tab].map(function (f) { return text_(o[f]); }); }); }
+function writeAll_(tab, rows) { var s = sheet_(tab); runs_(rows).forEach(function (l) { s.getRange(l[0].row_, 1, l.length, TABS[tab].length).setValues(cells_(tab, l)); }); }
+function appendAll_(tab, rows) {
+  var s = sheet_(tab), at = s.getLastRow() + 1; if (!rows.length) return;
+  room_(s, at + rows.length - 1).getRange(at, 1, rows.length, TABS[tab].length).setValues(cells_(tab, rows)); rows.forEach(function (r, i) { r.row_ = at + i; });
+}
+function deleteAll_(tab, rows) { var s = sheet_(tab); runs_(rows).reverse().forEach(function (l) { s.deleteRows(l[0].row_, l.length); }); } // from the bottom: the rows below move up
 
 /** A new tab has 1000 rows. Adds more when they run out. */
 function room_(s, rows) { var n = s.getMaxRows(); if (n < rows) s.insertRowsAfter(n, rows - n); return s; }

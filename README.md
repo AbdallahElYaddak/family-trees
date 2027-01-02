@@ -33,6 +33,8 @@ node scripts/mutate-sheet.js  takes each check out of the sheet's script and see
 | `site/js/contact.js` | Phone numbers and links: how they are kept and opened |
 | `site/js/faces.js` | Photos in the drawn tree |
 | `site/js/clone.js` | Copying a tree, or a branch, into the person's own new tree |
+| `site/js/merge.js` | Comparing two trees, and what a merge would change. No page in it |
+| `site/js/merge-box.js` | The screens of a merge |
 | `site/js/config.js` | The site's Google client, and the link of the empty sheet new admins copy |
 | `site/js/version.js` | The version of the sheet's script this site was made with. Raise it here and in `sheet/Code.gs` with every change to the script; a test checks it. An admin whose copy is older is told in «إدارة» |
 | `sheet/` | The script inside each admin's private sheet, and the permissions it asks for |
@@ -93,6 +95,21 @@ browser then reads from one script and writes to the other, signed in to each se
   through any number of copies, so that two trees can be compared later.
 
 Turning it off does not stop someone who can read the tree from copying it by hand.
+
+## Merging a tree
+
+«دمج شجرة» in «إدارة» takes what another tree has and this one lacks. The person must be an admin of
+both. The browser reads both trees, compares them and sends this tree's script only what was chosen;
+the other tree is not changed, apart from getting its `identity` if it had none.
+
+- People are the same when the `Origins` of both lead to the same tree and number. Others are
+  suggested by name and father's name, and the admin confirms each pair. Confirmed pairs are added
+  to `Origins`, so the next merge knows them.
+- The script checks everything it gets as if it were typed here, the years included, and writes it
+  as one change. One refusal stops the whole merge, and the site names the person it is about.
+- Pictures come first, 20 at a time, with `(merge)` in place of the person. Those of a merge that was
+  never finished are removed when the next one starts.
+- Someone in the other tree with no tie to anyone here is not added; the site says how many there are.
 
 ## Years
 

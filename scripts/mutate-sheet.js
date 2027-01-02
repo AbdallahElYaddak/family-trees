@@ -35,7 +35,7 @@ const CUTS = [
   ['married once', "throw fail_('already_married');", ';'],
   ['married once: known from children', "unmarried_(t, op.husband, op.wife);", ''],
   ['marriage with children stays', "throw fail_('marriage_has_children');", ';'],
-  ['marriage exists', "throw fail_('no_such_marriage');", ';'],
+  ['marriage exists', "op.kind === 'unmarry') throw fail_('no_such_marriage');", "op.kind === 'unmarry') ;"],
   ['a marriage\'s own fields only', 'clean_(op.changes, TABS.Marriages.slice(3))', 'clean_(op.changes, TABS.Marriages.slice(1))'],
   ['gender asked', "if (!/^[mf]$/.test(someone.gender)) throw fail_('gender_needed');", ''],
   ['length', "if (v.length > (LIMITS[f] || LIMITS.other)) throw fail_('too_long');", ''],
@@ -50,7 +50,7 @@ const CUTS = [
   ['whole tree checked before writing', "  validate_(t);" + String.fromCharCode(10) + '  if (known)', '  if (known)'],
   ['whole tree checked before suggesting', "  });\n  validate_(t);\n  refuseNew_", '  });\n  refuseNew_'],
   ['undo sees newer work', "if (Object.prototype.hasOwnProperty.call(p, 'expect') && pack_(p.tab, before) !== (p.expect && pack_(p.tab, JSON.parse(p.expect)))) throw fail_('changed_meanwhile', p.key);", ''],
-  ['history: only what really differs', "if (pack_(r.tab, find_(t, r.tab, r.key)) === pack_(r.tab, r.after)) return;", ''],
+  ['history: only what really differs', "if (pack_(r.tab, at.get(r.tab, r.key)) === pack_(r.tab, r.after)) return;", ''],
   ['history: changed by hand', "[0] || 'sheet';", '[0];'],
   ['history: an undone change is not named', 'if (by[n].undone) return false;', ''],
   ['history: an undo is not named', 'return !odd;', 'return true;'],
@@ -113,7 +113,7 @@ const CUTS = [
   ['cloning: the name of another family', "first === root ? setting_('family') : find_(t, 'People', first).surname", "setting_('family')"],
   ['cloning: the original says who', "note_(who, id ? 'copy ' + id : 'copy');", ''],
   ['cloning: first origin kept', 'from[p.id] || ', ''],
-  ['cloning: one identity', "if (!identity) { identity", '{ identity'],
+  ['cloning: one identity', "if (!v) { v = Utilities", '{ v = Utilities'],
   ['cloning: into a new tree only', "if (cloned_().state !== 'new') throw fail_('clone_used');", ''],
   ['cloning: photos after a copy only', "if (c.state !== 'photos') throw fail_('clone_used');", ''],
   ['cloning: new has one person', 't.People.length === 1 && ', ''],
@@ -122,8 +122,8 @@ const CUTS = [
   ['cloning: a sane source', '!/^[A-Za-z0-9_-]{10,200}$/.test(from) || ', ''],
   ['cloning: sane numbers', "!/^[^\\s]{1,20}$/.test(String(o.id))", 'false'],
   ['cloning: lengths', "if (row[f].length > (LIMITS[f] || LIMITS.other)) throw fail_('bad_clone');", ''],
-  ['cloning: photo numbers', "row.photo && !/^[0-9a-f-]{36}$/.test(row.photo) || ", ''],
-  ['cloning: origins', " || !/^[0-9a-f-]{36}:[^\\s]{1,20}$/.test(origin)", ''],
+  ['cloning: photo numbers', "row.photo && !PHOTO_ID.test(row.photo) || ", ''],
+  ['cloning: origins', " || !ORIGIN.test(origin)", ''],
   ['cloning: the copy makes sense', "root.value = short_(req.root); if (family) family.value = short_(req.family);\n    validate_(t);", 'root.value = short_(req.root); if (family) family.value = short_(req.family);'],
   ['cloning: a picture once, and only an expected one', 'if (at < 0) return; // here already', ''],
   ['cloning: pictures are pictures', "if (!picture_(String(x.picture))) throw fail_('bad_photo');", ''],
@@ -186,6 +186,40 @@ const CUTS = [
   ['years: an undo is not judged', 'known = undoing ? null : impossible_(t);', 'known = impossible_(t);'],
   ['address checked', "if (!deployment_(address)) return tell_(", 'if (false) return tell_('],
   ['errors keep quiet', "error: err && err.code || 'failed'", "error: err && err.code || String(err)"],
+  ['merge: photos kept when in use', "r.person === WAITS && !used[r.id] && want", "r.person === WAITS && want"],
+  ['merge: only its own leftovers', "r.person === WAITS && !used[r.id] && want", "!used[r.id] && want"],
+  ['merge: leftovers of this merge stay', "!used[r.id] && want.indexOf(r.id) < 0", "!used[r.id]"],
+  ['merge: what is not here yet', "want.filter(function (id) { return !here[id]; })", "want"],
+  ['merge: a picture once', "if (here[id]) return; here[id] = true;", ''],
+  ['merge: real pictures only', "if (!PHOTO_ID.test(id) || !picture_(String(x.picture))) throw fail_('bad_photo');", ''],
+  ['merge: picture numbers', "!PHOTO_ID.test(id) || !picture_", "!picture_"],
+  ['merge: small pictures checked', "picture: String(x.picture), small: small_(small) ? small : ''", "picture: String(x.picture), small: small"],
+  ['merge: all its parts', "if (!Array.isArray(req[k])) throw fail_('bad_merge'); return req[k];", 'return req[k] || [];'],
+  ['merge: keys', "if (!NEW.test(k) || ids[k]) throw fail_('bad_merge'); ids[k] = ", 'ids[k] = '],
+  ['merge: a key once', "!NEW.test(k) || ids[k]", "!NEW.test(k)"],
+  ['merge: unknown new people', "if (!ids[v]) throw fail_('bad_merge'); return ids[v];", 'return ids[v];'],
+  ['merge: unknown people', "if (!at.get('People', v)) throw fail_('no_such_person', v); return v;", 'return v;'],
+  ['merge: who was refused', "if (e.code && !e.person) e.person = who_;", ''],
+  ['merge: who was refused, of the new ones', "if (keys[e.person]) e.person = keys[e.person];", ''],
+  ['merge: only pictures that came', "if (!here[facts.photo]) throw fail_('no_photo');", ''],
+  ['merge: whose the picture is', ".setValues([[text_(photos[r.id])]])", ''],
+  ['merge: where people came from', "if (!ORIGIN.test(v)) throw fail_('bad_merge');", ''],
+  ['merge: origins of people here', "if (!at.get('People', o && o.id)) throw fail_('no_such_person'); return", 'return'],
+  ['merge: an edit for someone here', "if (!p) throw fail_('no_such_person'); if (rows[p.id])", 'if (rows[p.id])'],
+  ['merge: one edit a person', "if (rows[p.id]) throw fail_('bad_merge');", ''],
+  ['merge: both of a couple', "if (!h || !w) throw fail_('bad_merge');", ''],
+  ['merge: a couple once', "if (pairs[h + ' ' + w]) return;", ''],
+  ['merge: not married already', "unmarried_(t, h, w);\n      var f", 'var f'],
+  ['merge: a marriage that is here', "if (!m) throw fail_('no_such_marriage'); if (pairs[m.id])", 'if (pairs[m.id])'],
+  ['merge: one edit a marriage', "if (pairs[m.id]) throw fail_('bad_merge');", ''],
+  ['merge: something to do', "if (!puts.length) throw fail_('nothing_to_change');", ''],
+  ['merge: the first ancestor moves up', "if (top !== root.value) {", 'if (false) {'],
+  ['merge: origins are kept', "if (!old || old.origin !== o.origin) puts.push", 'if (false) puts.push'],
+  ['merge: origins in an undo', "withOrigins_(t, recs);", ''],
+  ['merge: origins in the history', "withOrigins_(t, rows);", ''],
+  ['many rows: in groups', "r.row_ - 1) l.push(r)", 'r.row_ - 2) l.push(r)'],
+  ['many rows: deleted from the bottom', "runs_(rows).reverse()", 'runs_(rows)'],
+  ['many rows: room is made', "room_(s, at + rows.length - 1)", 's'],
   ['lock released', 'finally { lock.releaseLock(); }', 'finally { }']
 ];
 
@@ -199,10 +233,12 @@ const run = text => new Promise(done => {
   let seen = ''; child.stdout.on('data', d => { seen += d; if (!noticed && /^not ok /m.test(seen)) { noticed = true; child.kill(); } });
 });
 let bad = 0;
+const moved = CUTS.filter(c => code.split(c[1]).length !== 2); // their text must be in the script once
+if (moved.length) { rmSync(dir, { recursive: true }); throw new Error(`Not in the script exactly once: ${moved.map(c => c[0]).join('; ')}`); }
 try {
   const clean = await run(code);
   if (clean.failed !== 0 || clean.passed < 20) throw new Error(`The unchanged script must pass first: ${JSON.stringify(clean)}`);
-  const queue = CUTS.slice();
+  const only = process.argv[2] || '', chosen = CUTS.filter(c => c[0].includes(only)), queue = chosen.slice(); // a word: only the checks with it in their name
   const worker = async () => {
     for (let c; (c = queue.shift());) {
       const [name, a, b] = c, n = code.split(a).length - 1;
@@ -211,6 +247,6 @@ try {
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, Math.min(4, cpus().length - 1)) }, worker));
-  console.log(`${CUTS.length - bad} of ${CUTS.length} removed checks noticed by the tests (${clean.passed} tests)`);
+  console.log(`${chosen.length - bad} of ${chosen.length} removed checks noticed by the tests (${clean.passed} tests)`);
 } finally { rmSync(dir, { recursive: true, force: true }); }
 process.exitCode = bad ? 1 : 0;
