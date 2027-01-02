@@ -95,11 +95,17 @@ function mark() {
 const address = () => new URLSearchParams(location.hash.slice(1)), inAddress = () => address().get('person') || '';
 const tree = address().get('tree') || ''; // '' shows the made-up family
 function addressWith(person) { const a = new URLSearchParams(); if (tree) a.set('tree', tree); if (person) a.set('person', person); return a.toString(); }
+/* Pictures asked for since the page was opened. They are kept nowhere else on the device. */
+const pictures = new Map();
+function picture(id) {
+  if (!pictures.has(id)) { const asked = session.photo(id); pictures.set(id, asked); asked.catch(() => { if (pictures.get(id) === asked) pictures.delete(id); }); }
+  return pictures.get(id);
+}
 function openProfile(id) { if (inAddress() === String(id)) showProfile(); else location.hash = addressWith(id); }
 function showProfile(again) {
   const p = family?.get(inAddress()), at = $('who').scrollTop; // an unknown number opens nobody
   const d = $('profile'); if (!p) { if (d.open) d.close(); return; }
-  fillProfile($('who'), family, p, { calendar, calendarSwitch: () => calendarSwitch(true), open: openProfile, show: id => { closeProfile(); goTo(id); }, enlarge, actions: editor ? editor.actions(p) : [], marriageActions: m => editor ? editor.marriageActions(p, m) : [] });
+  fillProfile($('who'), family, p, { portrait: session && p.photo ? picture(p.photo) : undefined, calendar, calendarSwitch: () => calendarSwitch(true), open: openProfile, show: id => { closeProfile(); goTo(id); }, enlarge, actions: editor ? editor.actions(p) : [], marriageActions: m => editor ? editor.marriageActions(p, m) : [] });
   if (again && d.open) { $('who').scrollTop = at; return; } // the same person with newer facts
   if (!d.open) d.showModal(); $('who').scrollTop = 0; $('who-name').focus();
 }
@@ -170,10 +176,10 @@ let wait; addEventListener('resize', () => { clearTimeout(wait); wait = setTimeo
 
 /* ---------- showing a tree ---------- */
 
-let shown = '', role = '', editor = null, session = null;
+let shown = '', role = '', photos = false, editor = null, session = null;
 async function use(data) {
   const text = JSON.stringify(data); if (text === shown) return;
-  family = createFamily(data); shown = text; role = tree ? data.role || '' : ''; document.title = $('title').textContent = family.title; showCalendar(chosenCalendar() || (data.calendar === 'h' ? 'h' : 'g'));
+  family = createFamily(data); shown = text; photos = Boolean(data.photos); role = tree ? data.role || '' : ''; document.title = $('title').textContent = family.title; showCalendar(chosenCalendar() || (data.calendar === 'h' ? 'h' : 'g'));
   if (!family.node(focus)) focus = family.root.id; if (!family.get(sel)) sel = ''; folded = new Set([...folded].filter(id => family.node(id)));
   if (drawn) { draw(); if (theme === 'olive') fit(); } else await setTheme('olive');
   showProfile(true);
@@ -193,9 +199,9 @@ function buttons() {
   $('account').textContent = session.token() || session.copy()?.email ? t.signOut : t.signIn;
 }
 function notice(text, action) { const n = $('notice'); n.textContent = ''; n.hidden = !text; if (text) n.append(text, ' ', ...(action ? [action] : [])); }
-function accepted(data) { session.keep(data); notice(''); if ($('door').open && !entering) $('door').close('in'); const p = show(data); buttons(); return p; }
+function accepted(data) { session.keep(data); notice(''); if ($('door').open && !entering) $('door').close('in'); const p = show(data).then(() => { if ($('profile').open && family?.get(inAddress())?.photo && !$('who').querySelector('.face img')) showProfile(true); }); buttons(); return p; }
 /** Takes the tree off the screen: someone else signed in here, or this person was removed. */
-function forget() { family = drawn = null; shown = role = ''; for (const d of document.querySelectorAll('dialog[open]')) if (d.id !== 'door') d.close(); map.textContent = $('chosen').textContent = $('title').textContent = ''; document.title = t.private; buttons(); }
+function forget() { pictures.clear(); family = drawn = null; shown = role = ''; for (const d of document.querySelectorAll('dialog[open]')) if (d.id !== 'door') d.close(); map.textContent = $('chosen').textContent = $('title').textContent = ''; document.title = t.private; buttons(); }
 
 async function refresh(asked) {
   const n = ++turn, b = $('refresh'); b.disabled = true; b.textContent = t.refreshing; if (!family) $('chosen').textContent = t.opening;
@@ -238,7 +244,7 @@ if (!tree) {
 } else if (!goodTree(tree)) $('chosen').textContent = t.badLink;
 else {
   session = createSession(tree, { signIn });
-  editor = createEditor({ dialog: $('panel'), body: $('panel-body'), family: () => family, role: () => role, say, outdated: () => session.script() < SCRIPT, link: `${location.origin}${location.pathname}#tree=${tree}`,
+  editor = createEditor({ dialog: $('panel'), body: $('panel-body'), family: () => family, role: () => role, say, picture, photos: () => photos, outdated: () => session.script() < SCRIPT, link: `${location.origin}${location.pathname}#tree=${tree}`,
     call: (action, more) => session.call(action, more), done: data => { turn++; $('refresh').disabled = false; $('refresh').textContent = t.refresh; accepted(data); } });
   document.title = t.private; const copy = session.copy();
   if (copy) { await show(copy.data); if (copy.email && !session.token()) session.googleButton($('google'), enter, true).catch(() => { /* the refresh below says what is wrong */ }); }

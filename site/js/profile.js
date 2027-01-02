@@ -17,8 +17,9 @@ export function fullName(family, p) {
 }
 
 /** Fills the box. open(id) goes to another person; show(id) goes to their place in the tree. actions: more buttons; marriageActions(m): those of one marriage.
+ *  portrait: a promise of the person's picture, when they have one.
  *  calendar: 'g' or 'h', the one dates are shown in; calendarSwitch(): the buttons that change it. */
-export function fillProfile(box, family, p, { open, show, enlarge, actions = [], marriageActions = () => [], calendar = 'g', calendarSwitch }) {
+export function fillProfile(box, family, p, { open, show, enlarge, actions = [], marriageActions = () => [], calendar = 'g', calendarSwitch, portrait }) {
   box.textContent = '';
   const link = x => { const b = el('button', 'who', x.name + (x.surname ? ' ' + x.surname : '')); b.type = 'button'; b.onclick = () => open(x.id); return b; };
   const links = list => { const d = el('div', 'whos'); d.append(...list.map(link)); return d; };
@@ -27,6 +28,10 @@ export function fillProfile(box, family, p, { open, show, enlarge, actions = [],
   const photos = (p.photos || []).map(x => ({ ...x, src: safePicture(x.src) })).filter(x => x.src);
   const head = el('header', 'who-head'), face = el('div', 'face');
   if (photos[0]) { const i = el('img'); i.src = photos[0].src; i.alt = t.photoOf(p.name); face.append(i); } else face.textContent = p.name.slice(0, 1);
+  portrait?.then(src => {
+    if (!(src = safePicture(src))) return; const b = el('button'), i = el('img'), alt = t.photoOf(p.name);
+    b.type = 'button'; i.src = src; i.alt = alt; b.onclick = () => enlarge({ src, caption: fullName(family, p) }, alt); b.append(i); face.replaceChildren(b);
+  }, () => { /* the letter stays */ });
   const names = el('div'), h = el('h2', '', p.name); h.id = 'who-name'; h.tabIndex = -1;
   names.append(h, el('p', 'full', fullName(family, p)));
   if (p.unsure) names.append(el('p', 'unsure', t.unsure + (p.hint ? `: ${p.hint}` : '')));

@@ -20,8 +20,8 @@ const edit = (person, changes, before) => ({ op: { kind: 'edit', person, changes
 const add = (relation, of, changes, more) => ({ op: { kind: 'add', relation, of, changes, ...more } });
 const error = r => { assert.equal(r.ok, false); return r.error; };
 const ok = r => { assert.equal(r.ok, true, r.error); return r.data; };
-const ALL = ['tree', 'suggest', 'change', 'suggestions', 'decide', 'members', 'member', 'history', 'undo'];
-const ADMIN = ALL.slice(2);
+const ALL = ['tree', 'suggest', 'change', 'suggestions', 'decide', 'members', 'member', 'history', 'undo', 'photo'];
+const ADMIN = ALL.slice(2, -1);
 
 /* ---------- who gets in ---------- */
 test('nobody and strangers get nothing from a private tree', () => {
@@ -35,7 +35,7 @@ test('a member reads and suggests, and nothing else', () => {
 });
 test('a public tree can be read, and only read, by anyone', () => {
   const w = world(); w.set('public', 'yes'); assert.equal(ok(w.call(undefined, 'tree')).people.length, 5);
-  for (const a of ALL.slice(1)) assert.equal(error(w.call(S, a, edit(5, { name: 'x' }, { name: 'أحمد' }))), 'not_allowed');
+  for (const a of ALL.slice(1, -1)) assert.equal(error(w.call(S, a, edit(5, { name: 'x' }, { name: 'أحمد' }))), 'not_allowed'); assert.equal(error(w.call(S, 'photo', {})), 'no_photo');
 });
 test('a removed member is out at once, and an unknown role is no role', () => {
   const w = world(); ok(w.call(A, 'member', { email: 'MEMBER@example.test', role: '' })); assert.equal(error(w.call(M, 'tree')), 'not_allowed');
@@ -223,6 +223,49 @@ test('deleting cannot be suggested, nonsense neither, and 50 may wait', () => {
   const w = world(); assert.equal(error(w.call(M, 'suggest', { op: { kind: 'delete', person: 5 } })), 'not_allowed'); assert.equal(error(w.call(M, 'suggest', edit(1, { father: 5 }, {}))), 'parent_loop');
   for (let i = 0; i < 50; i++) w.add('Suggestions', { id: i + 1, by: 'member@example.test', op: '{}', status: 'waiting' });
   assert.equal(error(w.call(M, 'suggest', edit(5, { name: 'x' }, { name: 'أحمد' }))), 'too_many');
+});
+
+/* ---------- photos ---------- */
+const jpeg = (n, size = 1000) => 'data:image/jpeg;base64,/9j/' + String(n).padEnd(size, 'A'), photo = (id, picture, was = '') => ({ op: { kind: 'edit', person: id, changes: { photo: picture }, before: { photo: was } } });
+test('a photo is kept in its own tab, and the tree holds only its number', () => {
+  const w = world(), tree = ok(w.call(A, 'change', photo(5, jpeg(1)))).tree, id = tree.people.find(p => p.id === '5').photo; assert.match(id, /^[0-9a-f-]{36}$/); assert.ok(!JSON.stringify(tree).includes('/9j/')); assert.equal(tree.photos, true);
+  for (const who of [A, M]) assert.equal(ok(w.call(who, 'photo', { photo: id })).picture, jpeg(1)); assert.deepEqual(w.rows('Photos').map(p => [p.person, p.by]), [['5', 'admin@example.test']]);
+  assert.ok(!JSON.stringify(w.rows('History')).includes('/9j/')); ok(w.call(A, 'change', photo(4, jpeg(2)))); const two = person(w, 4).photo; assert.equal(ok(w.call(M, 'photo', { photo: two })).picture, jpeg(2)); assert.equal(ok(w.call(M, 'photo', { photo: id })).picture, jpeg(1));
+  for (let i = 3; i < 40; i++) w.add('Photos', { id: `x${i}`, picture: jpeg(i) }); w.tabs.get('Photos').read = 0; ok(w.call(M, 'photo', { photo: id })); assert.ok(w.tabs.get('Photos').read < 42, 'only the numbers and one picture are read');
+});
+test('photos stay private: nobody, strangers, and members for one that is not in the tree', () => {
+  const w = world(); ok(w.call(A, 'change', photo(5, jpeg(1)))); const first = person(w, 5).photo;
+  for (const who of ['', S]) assert.equal(error(w.call(who, 'photo', { photo: first })), 'not_allowed');
+  ok(w.call(A, 'change', photo(5, jpeg(2), first))); assert.equal(error(w.call(M, 'photo', { photo: first })), 'no_photo'); assert.equal(ok(w.call(A, 'photo', { photo: first })).picture, jpeg(1));
+  ok(w.call(M, 'suggest', photo(4, jpeg(3)))); const waiting = w.rows('Photos')[2].id; assert.equal(error(w.call(M, 'photo', { photo: waiting })), 'no_photo'); assert.equal(ok(w.call(A, 'photo', { photo: waiting })).picture, jpeg(3));
+  for (const bad of ['', undefined, 'id', 'x']) for (const who of [A, M]) assert.equal(error(w.call(who, 'photo', { photo: bad })), 'no_photo');
+  w.set('public', 'yes'); assert.equal(ok(w.call('', 'photo', { photo: person(w, 5).photo })).picture, jpeg(2)); assert.equal(error(w.call('', 'photo', { photo: waiting })), 'no_photo');
+});
+test('only a small JPEG is taken, only for someone in the tree, and a refusal leaves nothing behind', () => {
+  const w = world(), none = (r, why) => { assert.equal(error(r), why); assert.equal(w.rows('Photos').length, 0); };
+  for (const bad of ['x', 'https://evil.test/a.jpg', 'data:image/svg+xml;base64,/9j/AAAA', 'data:text/html;base64,/9j/AAAA', 'data:image/jpeg;base64,AAAA', jpeg('"><b>'), jpeg(1) + '\n', jpeg(1, 48000), null]) for (const [who, a] of [[A, 'change'], [M, 'suggest']]) none(w.call(who, a, photo(5, bad)), 'bad_photo');
+  for (const [who, a] of [[A, 'change'], [M, 'suggest']]) { none(w.call(who, a, photo(99, jpeg(1))), 'no_such_person'); none(w.call(who, a, photo(5, jpeg(1), 'older')), 'changed_meanwhile'); none(w.call(who, a, add('child', 5, { name: 'آدم', gender: 'm', photo: jpeg(1) })), 'bad_photo'); }
+  ok(w.call(A, 'change', photo(5, jpeg(1, 47900)))); const id = person(w, 5).photo; assert.equal(error(w.call(A, 'change', photo(4, id))), 'bad_photo'); // one person's photo cannot be named for another
+});
+test('a suggested photo waits for an admin; a declined one is removed', () => {
+  const w = world(); ok(w.call(M, 'suggest', photo(5, jpeg(1)))); assert.equal(person(w, 5).photo, ''); assert.ok(!JSON.stringify(w.rows('Suggestions')).includes('/9j/'));
+  const [s] = ok(w.call(A, 'suggestions')); assert.equal(s.op.changes.photo, w.rows('Photos')[0].id); assert.equal(s.now.photo, '');
+  ok(w.call(A, 'decide', { suggestion: s.id, approve: true, now: s.now })); assert.equal(ok(w.call(M, 'photo', { photo: person(w, 5).photo })).picture, jpeg(1));
+  ok(w.call(M, 'suggest', photo(4, jpeg(2)))); ok(w.call(A, 'decide', { suggestion: '2', approve: false })); assert.deepEqual(w.rows('Photos').map(p => p.person), ['5']); assert.equal(person(w, 4).photo, '');
+  ok(w.call(M, 'suggest', edit(5, { work: 'x' }, { work: '' }))); ok(w.call(A, 'decide', { suggestion: '3', approve: false })); assert.equal(w.rows('Photos').length, 1);
+});
+test('a photo can be replaced, removed and brought back', () => {
+  const w = world(), now = () => person(w, 5).photo; ok(w.call(A, 'change', photo(5, jpeg(1)))); const one = now(); ok(w.call(A, 'change', photo(5, jpeg(2), one))); ok(w.call(A, 'undo', { change: '2' })); assert.equal(now(), one);
+  ok(w.call(A, 'change', photo(5, '', one))); assert.equal(now(), ''); ok(w.call(A, 'undo', { change: '4' })); assert.equal(ok(w.call(M, 'photo', { photo: now() })).picture, jpeg(1));
+  ok(w.call(A, 'change', edit(5, { work: 'x' }, {}))); assert.equal(now(), one);
+});
+test('a tree from before photos goes on as it was, and its first photo adds what is missing', () => {
+  const w = world(), d = w.tabs.get('People').d; ok(w.call(A, 'change', edit(5, { work: 'x' }, {}))); for (const r of d) r.length = 15; w.tabs.delete('Photos');
+  for (const r of w.tabs.get('History').d.slice(1)) for (const c of [6, 7]) if (r[c]) { const o = JSON.parse(r[c]); delete o.photo; r[c] = JSON.stringify(o); }
+  ok(w.call(M, 'tree')); assert.equal(error(w.call(M, 'photo', { photo: 'x' })), 'no_photo'); assert.equal(ok(w.call(A, 'history'))[0].newer, undefined); ok(w.call(A, 'undo', { change: '1' })); assert.equal(person(w, 5).work, ''); assert.equal(d[0][15] ?? '', '');
+  ok(w.call(A, 'change', photo(5, jpeg(1)))); assert.equal(d[0][15], 'photo'); assert.equal(ok(w.call(M, 'photo', { photo: person(w, 5).photo })).picture, jpeg(1));
+  const q = world(); q.tabs.get('Photos').d[0] = ['my own']; assert.deepEqual([q.call(A, 'change', photo(5, jpeg(1)))].map(r => [r.error, r.limit]), [['wrong_columns', 'Photos']]); assert.equal(q.tabs.get('Photos').d.length, 1);
+  const o = world(), e = o.tabs.get('People').d; for (const r of e) r.length = 15; e[1][15] = 'a note of the admin'; const was = JSON.stringify(e); assert.equal(error(o.call(M, 'tree')), 'wrong_columns'); assert.equal(error(o.call(A, 'change', photo(5, jpeg(1)))), 'wrong_columns'); assert.equal(JSON.stringify(e), was);
 });
 
 /* ---------- members and history ---------- */

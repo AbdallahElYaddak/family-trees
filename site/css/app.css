@@ -31,7 +31,7 @@ dialog::backdrop{background:#0006}
 #who{overflow:auto;padding:20px;width:100%}
 .who-head{display:flex;gap:16px;align-items:center;padding-inline-end:84px;margin-bottom:12px}
 .face{flex:none;width:104px;height:104px;border-radius:50%;overflow:hidden;border:5px solid var(--gold);background:#fff;display:grid;place-items:center;font-size:44px;font-weight:700;color:#7a5d31}
-.face img{width:100%;height:100%;object-fit:cover}
+.face img{width:100%;height:100%;object-fit:cover;display:block}.face button{padding:0;border:0;border-radius:50%;width:100%;height:100%;overflow:hidden;background:none}
 #who h2{margin:0;font-size:26px;line-height:1.3;outline:0}.full{margin:2px 0;color:var(--quiet)}
 .unsure{margin:4px 0;background:#ffe9b8;padding:0 8px;border-radius:4px;width:fit-content}
 #who h3{margin:18px 0 6px;font-size:17px;border-bottom:1px solid var(--gold);padding-bottom:3px}#who h4{margin:8px 0 4px;font-size:15px}
@@ -56,6 +56,8 @@ dialog::backdrop{background:#0006}
 .date{display:flex;flex-direction:column;gap:3px}.date>span{color:var(--quiet);font-size:15px}.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 #panel .pair label{flex-direction:row;align-items:center;gap:5px;min-width:0}.pair input{min-width:0}.pair input::placeholder{color:#767f7b;font-size:14px}
 .original{display:block}
+.crop{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}.crop p{margin:0}.crop canvas{width:min(300px,100%);aspect-ratio:1;border:3px solid var(--gold);border-radius:6px;touch-action:none;cursor:move}.crop label{width:min(300px,100%)}#panel .crop input{padding:0}
+.pictures{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.shown img{width:96px;height:96px;object-fit:cover;border-radius:6px;border:1px solid var(--gold);display:block}
 .now{display:flex;gap:8px;align-items:center;min-height:36px}.now button{padding:0 10px}
 .options button{display:block;width:100%;text-align:start;margin-top:3px}
 .card{border:1px solid var(--gold);border-radius:8px;background:#fff;padding:10px 14px;margin:10px 0}.card h3{margin:0;font-size:17px}.card p{margin:3px 0}.card .foot:empty{display:none}
