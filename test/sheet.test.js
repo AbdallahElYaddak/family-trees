@@ -21,8 +21,8 @@ const edit = (person, changes, before) => ({ op: { kind: 'edit', person, changes
 const add = (relation, of, changes, more) => ({ op: { kind: 'add', relation, of, changes, ...more } });
 const error = r => { assert.equal(r.ok, false); return r.error; };
 const ok = r => { assert.equal(r.ok, true, r.error); return r.data; };
-const ALL = ['tree', 'suggest', 'change', 'suggestions', 'decide', 'members', 'member', 'history', 'undo', 'settings', 'setting', 'cloned', 'paste', 'pastePhotos', 'copy', 'copyPhotos', 'photo'];
-const ADMIN = ALL.slice(2, -3);
+const ALL = ['tree', 'suggest', 'change', 'suggestions', 'decide', 'members', 'member', 'history', 'undo', 'settings', 'setting', 'cloned', 'paste', 'pastePhotos', 'addSmalls', 'copy', 'copyPhotos', 'smalls', 'photo'];
+const ADMIN = ALL.slice(2, -4);
 
 /* ---------- who gets in ---------- */
 test('nobody and strangers get nothing from a private tree', () => {
@@ -36,7 +36,7 @@ test('a member reads and suggests, and nothing else', () => {
 });
 test('a public tree can be read, and only read, by anyone', () => {
   const w = world(); w.set('public', 'yes'); assert.equal(ok(w.call(undefined, 'tree')).people.length, 5);
-  for (const a of ALL.slice(1, -1)) assert.equal(error(w.call(S, a, edit(5, { name: 'x' }, { name: 'أحمد' }))), 'not_allowed'); assert.equal(error(w.call(S, 'photo', {})), 'no_photo');
+  for (const a of ALL.slice(1, -2)) assert.equal(error(w.call(S, a, edit(5, { name: 'x' }, { name: 'أحمد' }))), 'not_allowed'); assert.equal(error(w.call(S, 'photo', {})), 'no_photo'); for (const who of ['', S]) assert.deepEqual(ok(w.call(who, 'smalls', {})), { photos: {}, missing: [] });
 });
 test('a removed member is out at once, and an unknown role is no role', () => {
   const w = world(); ok(w.call(A, 'member', { email: 'MEMBER@example.test', role: '' })); assert.equal(error(w.call(M, 'tree')), 'not_allowed');
@@ -269,6 +269,25 @@ test('a tree from before photos goes on as it was, and its first photo adds what
   const o = world(), e = o.tabs.get('People').d; for (const r of e) r.length = 15; e[1][15] = 'a note of the admin'; const was = JSON.stringify(e); assert.equal(error(o.call(M, 'tree')), 'wrong_columns'); assert.equal(error(o.call(A, 'change', photo(5, jpeg(1)))), 'wrong_columns'); assert.equal(JSON.stringify(e), was);
 });
 
+const withSmall = (id, n, was = '') => { const p = photo(id, jpeg(n), was); p.op.small = jpeg(`s${n}`, 300); return p; };
+test('the tiny copy is kept beside its picture, and given to those who see the tree', () => {
+  const w = world(); ok(w.call(A, 'change', withSmall(5, 1))); ok(w.call(A, 'change', photo(4, jpeg(2)))); ok(w.call(M, 'suggest', withSmall(3, 3))); const [five, four, waiting] = w.rows('Photos').map(p => p.id), all = [five, four, waiting, 'x'];
+  for (const who of [A, M]) assert.deepEqual(ok(w.call(who, 'smalls', { photos: all })), { photos: { [five]: jpeg('s1', 300) }, missing: who === A ? [four] : [] });
+  assert.deepEqual(ok(w.call(A, 'smalls', { photos: [four] })), { photos: {}, missing: [four] }); assert.deepEqual(ok(w.call(M, 'smalls')), { photos: {}, missing: [] }); for (const who of ['', S]) assert.equal(error(w.call(who, 'smalls', { photos: all })), 'not_allowed');
+  assert.ok(!JSON.stringify([w.rows('History'), w.rows('Suggestions'), ok(w.call(A, 'tree'))]).includes('/9j/')); ok(w.call(A, 'decide', { suggestion: '1', approve: true, now: { photo: '' } })); assert.equal(ok(w.call(M, 'smalls', { photos: all })).photos[waiting], jpeg('s3', 300));
+  for (const bad of ['x', 'https://evil.test/a.jpg', jpeg(1, 8000)]) { const p = photo(5, jpeg(9), five); p.op.small = bad; assert.equal(error(w.call(A, 'change', p)), 'bad_photo'); } assert.equal(w.rows('Photos').length, 3);
+});
+test('an admin adds the tiny copies that are missing, and never replaces one', () => {
+  const w = world(); ok(w.call(A, 'change', withSmall(5, 1))); ok(w.call(A, 'change', photo(4, jpeg(2)))); const [five, four] = w.rows('Photos').map(p => p.id), add = (...list) => w.call(A, 'addSmalls', { photos: list });
+  assert.deepEqual(ok(add({ id: five, small: jpeg('new', 300) }, { id: four, small: jpeg('s2', 300) }, { id: 'x', small: 'x' }, null)), { added: 1 }); assert.deepEqual(w.rows('Photos').map(p => p.small), [jpeg('s1', 300), jpeg('s2', 300)]); assert.deepEqual(w.rows('Photos').map(p => p.picture), [jpeg(1), jpeg(2)]);
+  ok(w.call(A, 'change', photo(3, jpeg(3)))); const three = w.rows('Photos')[2].id; for (const small of ['https://evil.test/a', jpeg(1, 8000), undefined]) assert.equal(error(add({ id: three, small })), 'bad_photo'); assert.equal(w.rows('Photos')[2].small, ''); assert.deepEqual(ok(w.call(A, 'addSmalls')), { added: 0 });
+});
+test('a Photos tab from before tiny copies gets the column when it is needed', () => {
+  const w = world(), d = w.tabs.get('Photos').d; ok(w.call(A, 'change', photo(5, jpeg(1)))); for (const r of d) r.length = 5; const id = d[1][0]; assert.deepEqual(ok(w.call(A, 'smalls', { photos: [id] })), { photos: {}, missing: [id] }); assert.equal(d[0].length, 5);
+  ok(w.call(A, 'addSmalls', { photos: [{ id, small: jpeg('s', 300) }] })); assert.equal(d[0][5], 'small'); assert.equal(ok(w.call(M, 'smalls', { photos: [id] })).photos[id], jpeg('s', 300)); for (const r of d) r.length = 5; ok(w.call(A, 'change', withSmall(4, 2))); assert.equal(d[0][5], 'small');
+  d[0][5] = 'my notes'; d[1][5] = 'a note'; assert.deepEqual(ok(w.call(M, 'smalls', { photos: [id] })).photos, {}); assert.equal(error(w.call(A, 'change', withSmall(3, 3))), 'wrong_columns'); assert.equal(error(w.call(A, 'addSmalls', { photos: [{ id, small: jpeg('s', 300) }] })), 'wrong_columns'); assert.equal(d[1][5], 'a note'); assert.equal(d.length, 3);
+});
+
 /* ---------- settings ---------- */
 test('an admin turns the switches on and off, and nothing else this way', () => {
   const w = world(); assert.deepEqual(ok(w.call(A, 'settings')), { cloning: false, clonePhotos: false, public: false }); assert.equal(error(w.call('', 'tree')), 'not_allowed');
@@ -299,9 +318,10 @@ test('only members copy, and only when the admin allows it', async () => {
   assert.equal(ok(w.call(M, 'tree')).clone, 'photos'); ok(w.call(M, 'copy')); const people = big(['cloning']); assert.equal(ok(people.call(M, 'tree')).clone, 'yes'); ok(people.call(M, 'copy')); assert.equal(error(people.call(M, 'copyPhotos', { photos: [] })), 'clone_off');
 });
 test('a whole tree is copied with its photos, and nothing of who was in it', async () => {
-  const w = big(), n = fresh(); for (const i of [5, 8]) ok(w.call(A, 'change', photo(i, jpeg(i)))); ok(w.call(M, 'suggest', edit(5, { work: 'x' }, { work: '' })));
+  const w = big(), n = fresh(); ok(w.call(A, 'change', withSmall(5, 5))); ok(w.call(A, 'change', photo(8, jpeg(8)))); ok(w.call(M, 'suggest', edit(5, { work: 'x' }, { work: '' })));
   const before = w.rows('People'), r = await clone(w, n); assert.deepEqual(r, { people: 13, photos: 2, missing: 0 });
   assert.deepEqual(n.rows('People'), before); assert.deepEqual(n.rows('Marriages'), w.rows('Marriages')); assert.deepEqual(w.rows('People'), before); for (const i of [5, 8]) assert.equal(ok(n.call(A, 'photo', { photo: person(n, i).photo })).picture, jpeg(i));
+  assert.deepEqual(n.rows('Photos').map(p => p.small), [jpeg('s5', 300), '']);
   assert.deepEqual(n.rows('Members').map(m => m.email), ['admin@example.test']); assert.equal(n.rows('Suggestions').length, 0); assert.deepEqual(n.rows('History').map(h => h.what), ['clone']); assert.ok(!JSON.stringify([...n.tabs.values()].map(s => s.d)).includes('member@'));
   const tree = ok(n.call(A, 'tree')); assert.equal(tree.family, 'التجريبي'); assert.equal(tree.title, 'شجرة عائلة المؤقت'); assert.equal(createFamily(tree).nodes.size, createFamily(ok(w.call(A, 'tree'))).nodes.size); assert.equal(n.rows('Settings').some(s => s.key === 'copying'), false); assert.equal(ok(n.call(A, 'cloned')).state, 'used');
   ok(n.call(A, 'change', edit(5, { name: 'يونس' }, { name: 'أحمد' }))); assert.equal(person(w, 5).name, 'أحمد'); assert.equal(ok(n.call(A, 'change', add('child', 5, { name: 'آدم', gender: 'm' }))).tree.people.length, 14);
@@ -345,7 +365,7 @@ test('what a stranger\'s script sends is checked before anything is written', ()
   for (const s of [x => { x.from = '../x'; }, x => { x.people = 'x'; }, x => { x.marriages = null; }, x => { x.people.push(null); }, x => { x.people[0].id = 'a b'; }, x => { x.people[0].name = 'x'.repeat(201); }, x => { x.people[0].photo = 'https://evil.test/a'; }, x => { x.people[0].origin = 'x'; }]) bad(s);
   bad(x => { x.root = '9'; }, 'is_root'); bad(x => { x.people[0].father = '5'; }, 'no_such_father'); bad(x => { x.people.push(x.people[0]); }, 'duplicate_id'); bad(x => { x.people = []; }, 'is_root');
   const n = fresh(), x = good(); x.people[0].bio = '=IMPORTXML("x")'; x.people[0].photo = '00000000-0000-0000-0000-000000000001'; ok(n.call(A, 'paste', x)); assert.equal(person(n, 1).bio, '=IMPORTXML("x")');
-  assert.equal(error(n.call(A, 'pastePhotos', { photos: [{ id: x.people[0].photo, picture: 'https://evil.test/a' }] })), 'bad_photo'); assert.equal(ok(n.call(A, 'pastePhotos', { photos: [{ id: 'other', picture: jpeg(1) }, null] })).photos.length, 1); assert.equal(n.rows('Photos').length, 0);
+  assert.equal(error(n.call(A, 'pastePhotos', { photos: [{ id: x.people[0].photo, picture: 'https://evil.test/a' }] })), 'bad_photo'); const m = fresh(); ok(m.call(A, 'paste', x)); ok(m.call(A, 'pastePhotos', { photos: [{ id: x.people[0].photo, picture: jpeg(1), small: 'https://evil.test/a' }] })); assert.equal(m.rows('Photos')[0].small, ''); assert.equal(ok(n.call(A, 'pastePhotos', { photos: [{ id: 'other', picture: jpeg(1) }, null] })).photos.length, 1); assert.equal(n.rows('Photos').length, 0);
 });
 test('more people than a new tab has rows, and trees from before cloning', async () => {
   const w = big(), n = fresh(); for (let i = 20; i < 1300; i++) w.add('People', { id: i, name: 'ا', gender: 'm', father: 3 }); for (const x of [w, n]) x.tabs.delete('Origins'); assert.equal((await clone(w, n)).people, 1293); assert.equal(n.rows('Origins').length, 1293); ok(n.call(A, 'change', add('child', 5, { name: 'آدم', gender: 'm' }))); assert.equal(n.rows('People').length, 1294);

@@ -18,7 +18,7 @@ sample.marriages.forEach((m, i) => full.add('Marriages', { id: i + 1, ...m }));
 full.set('root', sample.root); full.set('title', sample.title); full.set('family', sample.family);
 full.add('Members', { email: 'member@example.test', role: 'member' });
 
-const CONFIG = `export const TEMPLATE = '', CLIENT_ID = '${SITE_ID}', SIGN_IN_SCRIPT = '/rehearsal/google.js', apiFor = tree => '/rehearsal/' + tree;`;
+const CONFIG = `export const TEMPLATE = 'about:blank', CLIENT_ID = '${SITE_ID}', SIGN_IN_SCRIPT = '/rehearsal/google.js', apiFor = tree => '/rehearsal/' + tree;`;
 const GOOGLE = `let o; globalThis.google = { accounts: { id: { initialize: x => { o = x; }, prompt() {}, disableAutoSelect() {}, renderButton(box) {
   for (const who of ['admin', 'member', 'stranger']) { const b = document.createElement('button'); b.type = 'button'; b.textContent = who;
     b.onclick = async () => o.callback({ credential: await (await fetch('/rehearsal/sign-in?' + new URLSearchParams({ who, nonce: o.nonce }))).text() }); box.append(b); } } } } };`;

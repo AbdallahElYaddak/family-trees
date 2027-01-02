@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { editOp } from '../site/js/editor.js';
 import { frame, smallest } from '../site/js/crop.js';
 import { treeIn } from '../site/js/clone.js';
+import { createFaces } from '../site/js/faces.js';
 import { convert, dateIn } from '../site/js/dates.js';
 import { claims, goodTree } from '../site/js/session.js';
 import { CLIENT_ID } from '../site/js/config.js';
@@ -41,6 +42,12 @@ test('no word is given twice: the second would quietly replace the first', () =>
 test('the square that is kept never leaves the picture', () => {
   assert.deepEqual(frame(400, 300, { x: 200, y: 150, zoom: 1 }), { side: 300, left: 50, top: 0 }); assert.deepEqual(frame(400, 300, { x: -50, y: 900, zoom: 1 }), { side: 300, left: 0, top: 0 });
   assert.deepEqual(frame(400, 300, { x: 999, y: 999, zoom: 3 }), { side: 100, left: 300, top: 200 }); assert.deepEqual(frame(300, 400, { x: 150, y: 200, zoom: .2 }), { side: 300, left: 0, top: 50 });
+});
+test('photos for the drawn tree come once each, in parts, and only real pictures', async () => {
+  globalThis.document = { baseURI: 'https://x.test/' }; globalThis.location = { origin: 'https://x.test' };
+  const calls = []; let down = true; const good = 'data:image/jpeg;base64,/9j/AA', f = createFaces({ ask: async ids => { calls.push(ids.length); if (down && ids.includes('p150')) throw new Error(); return { photos: Object.fromEntries(ids.map(id => [id, id === 'p3' ? 'javascript:alert(1)' : good])), missing: [] }; } });
+  const ids = Array.from({ length: 250 }, (_, i) => `p${i}`); let came = 0; const load = async list => { came = 0; await f.load(list, false, () => came++); return came; }; assert.equal(await load([...ids, 'p1', '', undefined]), 1); assert.deepEqual(calls, [100, 100, 50]); assert.equal(f.of('p1'), good); assert.equal(f.of('p3'), ''); assert.equal(f.of('p150'), ''); assert.equal(f.of(undefined), '');
+  down = false; assert.equal(await load(ids), 1); assert.deepEqual(calls.slice(3), [100]); assert.equal(f.of('p150'), good); assert.equal(await load(ids), 0); assert.equal(calls.length, 4); f.clear(); assert.equal(f.of('p1'), ''); delete globalThis.document; delete globalThis.location;
 });
 test('the tree in a link is found, and nothing else is taken for one', () => {
   assert.equal(treeIn(' https://x.test/family-trees/#tree=ABCDEFGHIJ-1_2&person=5 '), 'ABCDEFGHIJ-1_2'); for (const s of ['', 'ABCDEFGHIJ-1_2', 'https://x.test/#tree=ab', 'https://x.test/#tree=a/../../bcdefghijk', undefined, 'https://docs.google.com/spreadsheets/d/x/edit#gid=0']) assert.equal(treeIn(s), '');

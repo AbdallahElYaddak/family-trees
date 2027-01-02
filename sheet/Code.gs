@@ -13,17 +13,17 @@ var CLIENT_ID = '340659361453-a55plffcoe6ltgh1ve5hl60r4gouv679.apps.googleuserco
 var SITE = 'https://abdallahelyaddak.github.io/family-trees/';
 
 /* Raised with every change to this file, together with site/js/version.js: the site tells an admin whose copy is older. */
-var VERSION = 4;
+var VERSION = 5;
 
 /* Each tab and its columns. The first column is the row's key, except in Suggestions and History, which only grow.
    A person's photo is the number of a picture in Photos. A picture is never changed: a new one gets a new number, so an undo can
-   bring the old one back. Photos is large, so it is never read whole. */
+   bring the old one back. Photos is large, so it is never read whole. small: a tiny copy for the drawn tree. */
 var TABS = {
   People: ['id', 'name', 'surname', 'gender', 'father', 'mother', 'born', 'bornHijri', 'died', 'diedHijri', 'place', 'work', 'bio', 'unsure', 'hint', 'photo'],
   Marriages: ['id', 'husband', 'wife', 'from', 'fromHijri', 'to', 'toHijri', 'note'],
   Members: ['email', 'role'],
   Settings: ['key', 'value', 'note'],
-  Photos: ['id', 'person', 'when', 'by', 'picture'],
+  Photos: ['id', 'person', 'when', 'by', 'picture', 'small'],
   Origins: ['id', 'origin'], // for someone copied here: the tree and the number they first had, so that trees can be compared later
   Suggestions: ['id', 'when', 'by', 'op', 'status', 'decidedBy', 'decidedAt'],
   History: ['change', 'when', 'by', 'what', 'tab', 'key', 'before', 'after', 'undone']
@@ -40,13 +40,15 @@ var NOTES = { title: 'عنوان الشجرة', family: 'اسم العائلة',
   identity: 'هوية هذه الشجرة. لا تغيرها', copying: 'نسخ لم يكتمل. يمسحه الموقع عند اكتماله', calendar: 'التقويم الذي يظهر أولًا في الموقع: م أو هـ', address: 'عنوان الربط. يكتبه الأمر «٢. ربط الموقع»',
   maxLife: 'أقصى عمر بالسنوات. اتركه فارغًا لإلغاء هذا الحد', minMarriageAge: 'أقل عمر عند الزواج. اتركه فارغًا لإلغاء هذا الحد',
   minParentAge: 'أقل عمر للأب أو الأم عند ميلاد ابن أو ابنة. اتركه فارغًا لإلغاء هذا الحد', maxMotherAge: 'أقصى عمر للأم عند ميلاد ابن أو ابنة. اتركه فارغًا لإلغاء هذا الحد' };
-var LIMITS = { bio: 5000, other: 200, waiting: 50, picture: 48000 }; // a cell holds 50,000 characters
+var LIMITS = { bio: 5000, other: 200, waiting: 50, picture: 48000, small: 8000 }; // a cell holds 50,000 characters
 
 /* ---------- entry points ---------- */
 
 var ACTIONS = {
   tree: { role: 'reader', run: function (req, who) { return view_(load_(), who); } },
   photo: { role: 'reader', run: photo_ },
+  smalls: { role: 'reader', run: smalls_ },
+  addSmalls: { role: 'admin', run: addSmalls_ },
   suggest: { role: 'member', run: suggest_ },
   change: { role: 'admin', run: change_ },
   suggestions: { role: 'admin', run: suggestions_ },
@@ -170,7 +172,7 @@ function deployment_(address) {
 function view_(t, who) {
   var full = function (fields) { return function (r) { var o = {}; fields.forEach(function (f) { if (r[f] !== '') o[f] = r[f]; }); return o; }; };
   var s = {}; t.Settings.forEach(function (r) { s[r.key] = r.value; });
-  var out = { photos: true, title: s.title, family: s.family, root: s.root, role: who.role, calendar: /ه/.test(s.calendar || '') ? 'h' : 'g',
+  var out = { photos: true, smalls: true, title: s.title, family: s.family, root: s.root, role: who.role, calendar: /ه/.test(s.calendar || '') ? 'h' : 'g',
     people: t.People.map(full(TABS.People)), marriages: t.Marriages.map(full(TABS.Marriages)) };
   if (who.role === 'admin') out.waiting = waiting_().length;
   if (who.role && s.cloning === 'yes') out.clone = s.clonePhotos === 'yes' ? 'photos' : 'yes';
@@ -543,14 +545,16 @@ function decide_(req, who) {
 function withPhoto_(op, who, fn) {
   var c = op.changes, given = c && Object.prototype.hasOwnProperty.call(c, 'photo') ? String(c.photo) : '';
   if (!given) return fn();
-  if (op.kind !== 'edit' || !picture_(given)) throw fail_('bad_photo');
+  var small = String(op.small || '');
+  if (op.kind !== 'edit' || !picture_(given) || small && !small_(small)) throw fail_('bad_photo');
   photoPlace_();
   c.photo = Utilities.getUuid();
-  append_('Photos', { id: c.photo, person: short_(op.person), when: new Date().toISOString(), by: who.email, picture: given });
+  append_('Photos', { id: c.photo, person: short_(op.person), when: new Date().toISOString(), by: who.email, picture: given, small: small });
   try { return fn(); } catch (e) { dropPhoto_(c.photo); throw e; }
 }
 
 function picture_(text) { return text.length <= LIMITS.picture && /^data:image[/]jpeg;base64,[/]9j[/][A-Za-z0-9+/]+={0,2}$/.test(text); }
+function small_(text) { return text.length <= LIMITS.small && picture_(text); }
 
 /** Trees from before photos have neither the heading nor the tab. */
 function photoPlace_() {
@@ -560,8 +564,11 @@ function photoPlace_() {
 }
 /** Adds a tab that older trees lack. Refused when the admin has a tab of their own with that name. */
 function ownTab_(n) {
-  if (!sheet_(n)) makeTab_(n);
-  else if (sheet_(n).getRange(1, 1, 1, TABS[n].length).getDisplayValues()[0].join() !== TABS[n].join()) throw fail_('wrong_columns', undefined, n);
+  if (!sheet_(n)) return makeTab_(n);
+  var last = TABS[n].length, head = sheet_(n).getRange(1, 1, 1, last).getDisplayValues()[0], older = n === 'Photos' && head[last - 1] === ''; // from before the tiny copies
+  if (older) head[last - 1] = 'small';
+  if (head.join() !== TABS[n].join()) throw fail_('wrong_columns', undefined, n);
+  if (older) sheet_(n).getRange(1, last, 1, 1).setValues([['small']]);
 }
 
 /** The row of a picture, or 0. */
@@ -581,6 +588,33 @@ function photo_(req, who) {
   var found = sheet_('Photos').getRange(r, 1, 1, TABS.Photos.length).getValues()[0];
   if (String(found[0]) !== id) throw fail_('busy'); // a row above it was removed just now
   return { photo: id, picture: String(found[4]) };
+}
+
+/** The tiny copies of these pictures, for those in the tree. missing: pictures without one yet; an admin's browser makes them. */
+function smalls_(req, who) {
+  var out = { photos: {}, missing: [] }, wanted = {}, s = sheet_('Photos'), n = s ? s.getLastRow() - 1 : 0;
+  (Array.isArray(req.photos) ? req.photos : []).forEach(function (id) { wanted[String(id)] = true; });
+  var inTree = {}; rows_('People').forEach(function (p) { if (p.photo && wanted[p.photo]) inTree[p.photo] = true; });
+  if (n < 1) return out;
+  var ids = s.getRange(2, 1, n, 1).getValues(), small = s.getRange(2, TABS.Photos.length, n, 1).getValues();
+  ids.forEach(function (r, i) {
+    var id = String(r[0]), x = String(small[i][0]); if (!inTree[id]) return;
+    if (small_(x)) out.photos[id] = x; else if (who.role === 'admin') out.missing.push(id);
+  });
+  return out;
+}
+/** Adds tiny copies where there are none. One that is here is never replaced. */
+function addSmalls_(req) {
+  return locked_(function () {
+    ownTab_('Photos'); var at = TABS.Photos.length, added = 0;
+    (Array.isArray(req.photos) ? req.photos : []).slice(0, BATCH).forEach(function (x) {
+      var r = photoRow_(String(x && x.id)); if (!r) return;
+      if (!small_(String(x.small))) throw fail_('bad_photo');
+      var cell = sheet_('Photos').getRange(r, at, 1, 1); if (String(cell.getValues()[0][0])) return;
+      cell.setValues([[text_(x.small)]]); added++;
+    });
+    return { added: added };
+  });
 }
 
 /* ---------- settings the admin changes on the site ---------- */
@@ -641,7 +675,7 @@ function copyPhotos_(req) {
   var wanted = {}; (Array.isArray(req.photos) ? req.photos : []).slice(0, BATCH).forEach(function (id) { wanted[String(id)] = true; });
   return rows_('People').filter(function (p) { return p.photo && wanted[p.photo]; }).map(function (p) {
     var r = photoRow_(p.photo), found = r ? sheet_('Photos').getRange(r, 1, 1, TABS.Photos.length).getValues()[0] : [];
-    return { id: p.photo, picture: String(found[0]) === p.photo ? String(found[4]) : '' };
+    return { id: p.photo, picture: String(found[0]) === p.photo ? String(found[4]) : '', small: String(found[5] || '') };
   }).filter(function (x) { return x.picture; });
 }
 var BATCH = 20;
@@ -709,7 +743,7 @@ function pastePhotos_(req, who) {
     (Array.isArray(req.photos) ? req.photos : []).forEach(function (x) {
       var id = String(x && x.id), at = c.photos.indexOf(id); if (at < 0) return; // here already
       if (!picture_(String(x.picture))) throw fail_('bad_photo');
-      append_('Photos', { id: id, person: t.People.filter(function (p) { return p.photo === id; })[0].id, when: when, by: who.email, picture: String(x.picture) });
+      append_('Photos', { id: id, person: t.People.filter(function (p) { return p.photo === id; })[0].id, when: when, by: who.email, picture: String(x.picture), small: small_(String(x.small)) ? String(x.small) : '' });
       c.photos.splice(at, 1);
     });
     if (req.done !== true) return c;

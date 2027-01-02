@@ -127,7 +127,7 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
   /** Chooses a picture, and the square of it that is kept. */
   function photo(p) {
     const file = el('input'), place = el('div'), error = alertLine(), before = { photo: p.photo || '' }; let crop = null, turn = 0;
-    const change = value => send({ kind: 'edit', person: p.id, changes: { photo: value }, before });
+    const change = (value, small) => send({ kind: 'edit', person: p.id, changes: { photo: value }, before, small });
     file.type = 'file'; file.accept = 'image/*'; file.hidden = true;
     file.onchange = async () => {
       const f = file.files[0], n = ++turn; file.value = ''; if (!f) return; error.textContent = '';
@@ -136,7 +136,7 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
     const row = el('div', 'acts'); row.append(button(t.choosePhoto, '', () => file.click()));
     if (p.photo) { const b = button(t.removePhoto, '', () => run(b, error, () => change(''))); row.append(b); }
     open(`${photoWord(p)}: ${nameOf(p.id)}`, ...(suggesting() ? [el('p', 'quiet', t.suggestNote)] : []), row, error, file,
-      form(suggesting() ? t.sendSuggestion : t.save, [place], () => { if (!crop) throw Object.assign(new Error(), { code: 'choose_photo' }); return change(crop.result()); }));
+      form(suggesting() ? t.sendSuggestion : t.save, [place], () => { if (!crop) throw Object.assign(new Error(), { code: 'choose_photo' }); const r = crop.result(); return change(r.picture, r.small); }));
   }
   const photoWord = p => suggesting() ? t.suggestPhoto : p.photo ? t.changePhoto : t.addPhoto;
 

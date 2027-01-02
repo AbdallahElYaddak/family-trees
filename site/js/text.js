@@ -5,7 +5,7 @@ const WORDS = {
     olive: 'شجرة', diagram: 'مخطط', theme: 'شكل العرض', couples: 'الأزواج في المخطط', alone: 'الذرية فقط', withSpouses: 'مع الأزواج',
     search: 'بحث بالاسم أو الرقم', nothing: 'لا توجد نتيجة',
     zoomIn: 'تكبير', zoomOut: 'تصغير', fit: 'عرض الكل', up: 'فرع الأب', top: 'أصل الشجرة',
-    hideNumbers: 'إخفاء الأرقام', showNumbers: 'إظهار الأرقام', pdf: 'حفظ PDF', print: 'طباعة',
+    hideNumbers: 'إخفاء الأرقام', showNumbers: 'إظهار الأرقام', hideFaces: 'إخفاء الصور', showFaces: 'إظهار الصور', pdf: 'حفظ PDF', print: 'طباعة',
     hint: 'اضغط على أي اسم لاختياره.', profile: 'الملف الشخصي', branch: 'شجرة هذا الفرع',
     fold: 'طي الفرع', unfold: n => `فتح الفرع (${n})`, showInTree: 'عرض في الشجرة', close: 'إغلاق',
     familyTree: name => `شجرة عائلة ${name}`, people: n => `عدد الأفراد: ${n}`,
