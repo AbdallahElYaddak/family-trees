@@ -7,7 +7,12 @@ const SPR = {"core": {"x": 405, "y": 312, "w": 535, "h": 373}, "bl": {"x": 502, 
 const ART = {};
 const artPics = new Map();
 const SERIF = 'font-family:"Sakkal Majalla","Amiri","Noto Naskh Arabic","Traditional Arabic",serif;font-weight:700';
-let loading = null;
+let loading = null, medal = '';
+/** The round frame as text, so the PDF holds it too. */
+function frame() {
+  if (!medal) { const c = document.createElement('canvas'); c.width = ART.medal.width; c.height = ART.medal.height; c.getContext('2d').drawImage(ART.medal, 0, 0); medal = c.toDataURL(); }
+  return medal;
+}
 
 /** Loads the pictures once. Rejects when one is missing. */
 export function loadOlive() {
@@ -126,5 +131,7 @@ export function drawOlive({ map, f, nameOf, texts, small_screen, face = () => ''
  small.forEach(([n,x,y])=>{const e=node(n,x,y,26,20),c=n.size-1;if(c){mk('circle',{cx:x+21,cy:y-21,r:9,fill:'#5d7443',stroke:'#fffaf0','stroke-width':1.4},e);mk('text',{x:x+21,y:y-17.6,'font-size':9.5,'font-weight':700,fill:'#fff'},e).textContent='+'+c}});
  txt(g,title,0,65*K+tz*.3,tz,tw+1);
  const e=f.el=mk('g',{class:'n','data-i':f.i},g),yb=YY-(756-703)*K;f.x=0;f.y=yb;mk('rect',{class:'sh',x:-rhw+8,y:yb-34,width:2*rhw-16,height:68,rx:8,fill:'#fff','fill-opacity':0,'pointer-events':'all',stroke:'none'},e);txt(e,full,0,yb+rz*.28,rz,rw+1);
+ /* صورة صاحب الشجرة في إطار فوق الشريط. من له دائرة في الجذع فصورته فيها */
+ const own=one&&!mo1?'':face(f.i);if(own){const m=48*K,y=yb-34*K-m*.8;mk('image',{x:-m,y:y-m,width:2*m,height:2*m,href:frame(),'pointer-events':'none'},e);drawFace(map,e,own,0,y,m*42/59.4);mk('circle',{cx:0,cy:y,r:m,fill:'#fff','fill-opacity':0,'pointer-events':'all'},e)}
  if(one&&!mo1){const e2=mk('g',{class:'n','data-i':f.i},disc);mk('circle',{cx:0,cy:ty(384),r:36*ks,fill:'#fff','fill-opacity':0,'pointer-events':'all'},e2);if(!photo(e2,f.i,f.n,0,ty(384),36*ks,35*S))label(e2,f.n,0,ty(384),36*ks,35*S)}
  return{g,box:[-X,0,X,YY],probe:[0,ty(580)]}}
