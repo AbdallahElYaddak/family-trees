@@ -510,6 +510,14 @@ test('pictures of a merge that never came do not stay, and one in use always doe
   assert.deepEqual(ok(w.call(A, 'mergePhotos', { want: [at(12), at(13)] })), { need: [at(13)] }); assert.deepEqual(here(), [own, at(10), at(12)]);
   assert.equal(error(w.call(A, 'mergePhotos', { photos: [{ id: 'x', picture: jpeg(1) }] })), 'bad_photo'); assert.equal(error(w.call(A, 'mergePhotos', { photos: [{ id: at(14), picture: 'x' }] })), 'bad_photo'); assert.equal(here().length, 3);
 });
+test('a replaced picture stays through the clearing of a merge, so an undo can bring it back', () => {
+  const w = world(); ok(w.call(A, 'change', photo(5, jpeg(1)))); const old = person(w, 5).photo; ok(w.call(A, 'change', { op: { kind: 'edit', person: '5', changes: { photo: jpeg(2) }, before: { photo: old } } })); ok(w.call(A, 'mergePhotos', { want: [] }));
+  assert.equal(w.rows('Photos').length, 2); ok(w.call(A, 'undo', { change: '2' })); assert.equal(ok(w.call(M, 'photo', { photo: person(w, 5).photo })).picture, jpeg(1));
+});
+test('rows apart from each other are deleted, and the ones between them stay', () => {
+  const w = world(); for (const id of [6, 7]) w.add('People', { id, name: 'x', gender: 'f' }); for (const [id, husband, wife] of [[2, 5, 6], [3, 3, 7], [4, 1, 6]]) w.add('Marriages', { id, husband, wife });
+  ok(w.call(A, 'change', { op: { kind: 'delete', person: '6' } })); assert.deepEqual(w.rows('Marriages').map(m => m.id), ['1', '3']); assert.deepEqual(w.rows('People').map(m => m.id), ['1', '2', '3', '4', '5', '7']);
+});
 test('a picture that the other tree lost is left out, and closing the window stops before anything changes', async () => {
   const [w, n] = await two(); ok(n.call(A, 'change', withSmall(7, 7))); ok(n.call(A, 'change', edit(5, { work: 'x' }, {}))); const was = kept(w); await refused(merged(w, n, { going: () => false }), 'closed'); assert.equal(JSON.parse(kept(w))[0].length, JSON.parse(was)[0].length); assert.equal(person(w, 5).work, '');
   n.tabs.get('Photos').d.length = 1; const { r } = await merged(w, n); assert.equal(r.missing, 1); assert.equal(person(w, 7).photo, ''); assert.equal(person(w, 5).work, 'x');
