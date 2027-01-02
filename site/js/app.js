@@ -17,6 +17,7 @@ let family, theme = 'olive', focus = '', sel = '', folded = new Set(), drawn = n
 let couples = false; try { couples = localStorage.getItem('couples') === 'yes'; } catch { /* blocked */ }
 let withFaces = true; try { withFaces = localStorage.getItem('faces') !== 'no'; } catch { /* blocked */ }
 const NAMES = { real: 'namesReal', nick: 'namesNick', own: 'namesOwn' }; let names = 'own'; try { const n = localStorage.getItem('names'); if (Object.hasOwn(NAMES, n)) names = n; } catch { /* blocked */ }
+let fullRibbon = false; try { fullRibbon = localStorage.getItem('ribbon') === 'full'; } catch { /* blocked */ }
 const faces = createFaces({ ask: ids => session.smalls(ids), picture: id => session.photo(id), add: list => session.addSmalls(list) });
 const face = id => withFaces ? faces.of(family.get(id)?.photo) : '';
 
@@ -26,12 +27,13 @@ const face = id => withFaces ? faces.of(family.get(id)?.photo) : '';
 const nameIn = id => { const p = family.get(id); return p ? drawnName(p, names) : ''; };
 function texts(f) {
   const p = family.get(f.i), name = f.i === family.root.id ? `${p.name} ${family.family}`.trim() : fullName(family, p);
-  return { title: t.familyTree(name), full: nameIn(p.id) === p.name ? name : nameIn(p.id) }; // the plaque always has the real name; a nickname stands alone on the ribbon
+  return { title: t.familyTree(name), full: fullRibbon || nameIn(p.id) === p.name ? name : nameIn(p.id) }; // the plaque always has the real name; a nickname stands alone on the ribbon
 }
 function draw() {
   const f = family.node(focus); for (const n of family.nodes.values()) n.n = nameIn(n.i);
   drawn = theme === 'olive' ? drawOlive({ map, f, nameOf: nameIn, texts, small_screen: smallScreen, face, spouses: family.spouses(f.i), unknown: t.nobody }) : drawDiagram({ map, family, folded, couples, face, nameOf: nameIn });
-  $('names').hidden = ![...family.people.values()].some(p => drawnName(p, 'nick') !== p.name); for (const [k, id] of Object.entries(NAMES)) $(id).setAttribute('aria-pressed', k === names);
+  const none = ![...family.people.values()].some(p => drawnName(p, 'nick') !== p.name); $('names').hidden = none; $('ribbon').hidden = none || theme !== 'olive'; $('ribbonNick').setAttribute('aria-pressed', !fullRibbon); $('ribbonFull').setAttribute('aria-pressed', fullRibbon);
+  for (const [k, id] of Object.entries(NAMES)) $(id).setAttribute('aria-pressed', k === names);
   $('up').hidden = $('top').hidden = theme !== 'olive' || !f.p;
   $('couples').hidden = theme !== 'diagram'; $('alone').setAttribute('aria-pressed', !couples); $('married').setAttribute('aria-pressed', couples);
   $('olive').setAttribute('aria-pressed', theme === 'olive'); $('diagram').setAttribute('aria-pressed', theme === 'diagram');
@@ -58,12 +60,13 @@ async function setTheme(next, id) {
 /* ---------- moving around ---------- */
 
 function view() { if (printing) drawn.g.removeAttribute('transform'); else drawn.g.setAttribute('transform', `translate(${V.x} ${V.y}) scale(${V.k})`); }
+let whole = true; // the whole tree is on the screen, and nobody has moved it since
 function fit() {
-  const w = map.clientWidth, h = map.clientHeight, b = drawn.box, k = Math.min(w / (b[2] - b[0]), h / (b[3] - b[1]), 2);
+  whole = true; const w = map.clientWidth, h = map.clientHeight, b = drawn.box, k = Math.min(w / (b[2] - b[0]), h / (b[3] - b[1]), 2);
   V = { k, x: w / 2 - k * (b[0] + b[2]) / 2, y: h / 2 - k * (b[1] + b[3]) / 2 }; view();
 }
 function zoom(by, cx = map.clientWidth / 2, cy = map.clientHeight / 2) {
-  const k = Math.max(.08, Math.min(5, V.k * by)), r = k / V.k; V = { k, x: cx - (cx - V.x) * r, y: cy - (cy - V.y) * r }; view();
+  whole = false; const k = Math.max(.08, Math.min(5, V.k * by)), r = k / V.k; V = { k, x: cx - (cx - V.x) * r, y: cy - (cy - V.y) * r }; view();
 }
 /** Brings a person into view: in the olive tree by drawing the right branch, in the diagram by unfolding and centring. */
 async function goTo(id) {
@@ -75,14 +78,14 @@ async function goTo(id) {
     return setTheme('olive');
   }
   for (let q = family.node(n.p); q; q = family.node(q.p)) folded.delete(q.i);
-  draw(); const k = Math.max(V.k, 1.1); V = { k, x: map.clientWidth / 2 - n.x * k, y: map.clientHeight / 2 - n.y * k }; view();
+  draw(); whole = false; const k = Math.max(V.k, 1.1); V = { k, x: map.clientWidth / 2 - n.x * k, y: map.clientHeight / 2 - n.y * k }; view();
 }
 
 const touches = new Map(); let moved = 0, apart = null;
 map.addEventListener('pointerdown', e => { if (!touches.size) moved = 0; touches.set(e.pointerId, [e.clientX, e.clientY]); apart = null; });
 addEventListener('pointermove', e => {
   const a = touches.get(e.pointerId); if (!a) return; const b = [e.clientX, e.clientY]; touches.set(e.pointerId, b);
-  if (touches.size === 1) { moved += Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]); if (moved > 5) { V.x += b[0] - a[0]; V.y += b[1] - a[1]; view(); } return; }
+  if (touches.size === 1) { moved += Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]); if (moved > 5) { whole = false; V.x += b[0] - a[0]; V.y += b[1] - a[1]; view(); } return; }
   moved = 99; const [p, q] = [...touches.values()], d = Math.hypot(p[0] - q[0], p[1] - q[1]), r = map.getBoundingClientRect();
   if (apart) zoom(d / apart, (p[0] + q[0]) / 2 - r.left, (p[1] + q[1]) / 2 - r.top); apart = d;
 });
@@ -170,8 +173,10 @@ addEventListener('pointerdown', e => { if (!e.target.closest('.search')) $('foun
 
 let timer; const hush = () => $('toast').classList.remove('on');
 function say(s) { $('toast').textContent = s; $('toast').classList.add('on'); clearTimeout(timer); timer = setTimeout(hush, 4500); }
-for (const [id, word] of Object.entries({ olive: t.olive, diagram: t.diagram, alone: t.alone, married: t.withSpouses, fit: t.fit, up: t.up, top: t.top, numbers: t.hideNumbers, pdf: t.pdf, print: t.print })) $(id).textContent = word;
-$('zoomIn').ariaLabel = t.zoomIn; $('zoomOut').ariaLabel = t.zoomOut; $('find').placeholder = $('find').ariaLabel = t.search; $('themes').ariaLabel = t.theme; $('couples').ariaLabel = t.couples;
+for (const [id, word] of Object.entries({ olive: t.olive, diagram: t.diagram, alone: t.alone, married: t.withSpouses, fit: t.fit, up: t.up, top: t.top, numbers: t.hideNumbers, pdf: t.pdf, print: t.print, more: t.options, less: t.close, 'options-title': t.options, 'for-view': t.forView, 'for-paper': t.forPaper, 'calendar-name': t.calendar, ribbonNick: t.ribbonNick, ribbonFull: t.ribbonFull })) $(id).textContent = word;
+$('zoomIn').ariaLabel = t.zoomIn; $('zoomOut').ariaLabel = t.zoomOut; $('find').placeholder = $('find').ariaLabel = t.search; $('themes').ariaLabel = t.theme;
+$('for-tree').querySelector('h3').textContent = t.forTree;
+for (const [id, word] of Object.entries({ names: t.names, ribbon: t.ribbon, couples: t.couples })) { $(id).querySelector('span').textContent = word; $(id).querySelector('.switch').ariaLabel = word; }
 document.documentElement.dir = t.dir;
 $('olive').onclick = () => setTheme('olive', sel); $('diagram').onclick = () => setTheme('diagram');
 for (const [id, on] of [['alone', false], ['married', true]]) $(id).onclick = () => { couples = on; try { localStorage.setItem('couples', on ? 'yes' : 'no'); } catch { /* blocked: it holds until the page is closed */ } draw(); fit(); };
@@ -179,8 +184,15 @@ $('zoomIn').onclick = () => zoom(1.4); $('zoomOut').onclick = () => zoom(1 / 1.4
 $('fit').onclick = () => { if (theme === 'diagram' && folded.size) { folded.clear(); draw(); } fit(); };
 $('up').onclick = () => setTheme('olive', family.node(focus).p); $('top').onclick = () => setTheme('olive', family.root.id);
 $('numbers').onclick = () => { $('numbers').textContent = map.classList.toggle('nonum') ? t.showNumbers : t.hideNumbers; };
-$('names').ariaLabel = t.names;
 for (const [k, id] of Object.entries(NAMES)) { $(id).textContent = t.namesAs[k]; $(id).onclick = () => { names = k; try { localStorage.setItem('names', k); } catch { /* blocked: it holds until the page is closed */ } draw(); }; }
+for (const [id, on] of [['ribbonNick', false], ['ribbonFull', true]]) $(id).onclick = () => { fullRibbon = on; try { localStorage.setItem('ribbon', on ? 'full' : 'nick'); } catch { /* blocked: it holds until the page is closed */ } draw(); };
+/** The panel takes its room from the tree, which stays in the middle of what is left. */
+function options(open) {
+  const w = map.clientWidth, h = map.clientHeight; $('options').hidden = !open; $('more').setAttribute('aria-expanded', open); if (!drawn) return;
+  if (whole) fit(); else { V.x += (map.clientWidth - w) / 2; V.y += (map.clientHeight - h) / 2; view(); }
+}
+$('more').onclick = () => { options($('options').hidden); if (!$('options').hidden) $('options-title').focus({ preventScroll: true }); };
+$('less').onclick = () => { options(false); $('more').focus(); }; $('options').onkeydown = e => { if (e.key === 'Escape') $('less').click(); };
 $('faces').onclick = () => { withFaces = !withFaces; try { localStorage.setItem('faces', withFaces ? 'yes' : 'no'); } catch { /* blocked: it holds until the page is closed */ } draw(); loadFaces().catch(console.error); };
 $('pdf').onclick = async () => {
   $('pdf').disabled = true; say(t.making); const file = await makePdf(map, drawn.box, drawn.probe); $('pdf').disabled = false;
@@ -209,15 +221,15 @@ async function show(data) {
 let turn = 0, entering = null; // entering: what waits for a sign-in
 const nameOf = id => { const p = family?.get(id); return p ? fullName(family, p) : `${t.number} ${id}`; };
 function buttons() {
-  $('refresh').hidden = !session; $('manage').hidden = role !== 'admin'; $('account').hidden = !session; $('clone').hidden = !role || !cloning;
+  $('refresh').hidden = !session; $('manage').hidden = role !== 'admin'; $('account').hidden = !session; $('clone').hidden = !role || !cloning; $('for-tree').hidden = !session; $('more').textContent = t.options;
   if (!session) return;
-  const waiting = JSON.parse(shown || '{}').waiting; $('manage').textContent = waiting ? `${t.manage} (${waiting})` : t.manage;
+  const waiting = JSON.parse(shown || '{}').waiting; $('manage').textContent = waiting ? `${t.manage} (${waiting})` : t.manage; if (waiting) $('more').textContent = `${t.options} (${waiting})`;
   $('account').textContent = session.token() || session.copy()?.email ? t.signOut : t.signIn;
 }
 function notice(text, action) { const n = $('notice'); n.textContent = ''; n.hidden = !text; if (text) n.append(text, ' ', ...(action ? [action] : [])); }
 function accepted(data) { session.keep(data); notice(''); if ($('door').open && !entering) $('door').close('in'); const p = show(data).then(() => { if (family) loadFaces().catch(console.error); if ($('profile').open && family?.get(inAddress())?.photo && !$('who').querySelector('.face img')) showProfile(true); }); buttons(); return p; }
 /** Takes the tree off the screen: someone else signed in here, or this person was removed. */
-function forget() { pictures.clear(); faces.clear(); $('faces').hidden = $('names').hidden = true; family = drawn = null; shown = role = ''; for (const d of document.querySelectorAll('dialog[open]')) if (d.id !== 'door') d.close(); map.textContent = $('chosen').textContent = $('title').textContent = ''; document.title = t.private; buttons(); }
+function forget() { pictures.clear(); faces.clear(); $('faces').hidden = $('names').hidden = $('ribbon').hidden = true; options(false); family = drawn = null; shown = role = ''; for (const d of document.querySelectorAll('dialog[open]')) if (d.id !== 'door') d.close(); map.textContent = $('chosen').textContent = $('title').textContent = ''; document.title = t.private; buttons(); }
 
 async function refresh(asked) {
   const n = ++turn, b = $('refresh'); b.disabled = true; b.textContent = t.refreshing; if (!family) $('chosen').textContent = t.opening;

@@ -12,16 +12,28 @@
 <header class="bar">
   <h1 id="title"></h1>
   <div id="themes" class="switch" role="group"><button type="button" id="olive"></button><button type="button" id="diagram"></button></div>
-  <div id="couples" class="switch" role="group" hidden><button type="button" id="alone"></button><button type="button" id="married"></button></div>
-  <div id="calendars"></div>
   <div class="search"><input id="find" type="search" autocomplete="off"><div id="found" hidden></div></div>
   <button type="button" id="zoomIn">+</button><button type="button" id="zoomOut">−</button><button type="button" id="fit"></button>
   <button type="button" id="up" hidden></button><button type="button" id="top" hidden></button>
-  <button type="button" id="numbers"></button><div id="names" class="switch" role="group" hidden><button type="button" id="namesReal"></button><button type="button" id="namesNick"></button><button type="button" id="namesOwn"></button></div><button type="button" id="faces" hidden></button><button type="button" id="pdf"></button><button type="button" id="print"></button>
-  <button type="button" id="refresh" hidden></button><button type="button" id="clone" hidden></button><button type="button" id="manage" hidden></button><button type="button" id="account" hidden></button>
+  <button type="button" id="more" aria-expanded="false" aria-controls="options"></button>
 </header>
 <div id="notice" role="status" hidden></div>
+<div id="main">
 <svg id="map" xmlns="http://www.w3.org/2000/svg"></svg>
+<aside id="options" aria-labelledby="options-title" hidden>
+  <button type="button" class="close" id="less"></button><h2 id="options-title" tabindex="-1"></h2>
+  <h3 id="for-view"></h3>
+  <div id="names" class="setting" hidden><span></span><div class="switch" role="group"><button type="button" id="namesReal"></button><button type="button" id="namesNick"></button><button type="button" id="namesOwn"></button></div></div>
+  <div id="ribbon" class="setting" hidden><span></span><div class="switch" role="group"><button type="button" id="ribbonNick"></button><button type="button" id="ribbonFull"></button></div></div>
+  <div class="setting"><span id="calendar-name"></span><div id="calendars"></div></div>
+  <div id="couples" class="setting" hidden><span></span><div class="switch" role="group"><button type="button" id="alone"></button><button type="button" id="married"></button></div></div>
+  <div class="acts"><button type="button" id="faces" hidden></button><button type="button" id="numbers"></button></div>
+  <h3 id="for-paper"></h3>
+  <div class="acts"><button type="button" id="pdf"></button><button type="button" id="print"></button></div>
+  <section id="for-tree" hidden><h3></h3>
+  <div class="acts"><button type="button" id="refresh" hidden></button><button type="button" id="clone" hidden></button><button type="button" id="manage" hidden></button><button type="button" id="account" hidden></button></div></section>
+</aside>
+</div>
 <div id="chosen" role="status"></div>
 <div id="toast" role="status"></div>
 <dialog id="profile" aria-labelledby="who-name"><button type="button" class="close"></button><div id="who"></div></dialog>

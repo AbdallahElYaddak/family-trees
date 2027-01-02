@@ -148,7 +148,10 @@ files and are not held to the unlikely limits.
 - Someone with a nickname is drawn with it in place of their name, on the olive tree's ribbon too, unless
   their profile says the real name (`drawAs` in the People tab is then `name`). A switch shows real names
   or nicknames for everyone, or what the profiles say, also in the PDF and in print; the choice is kept on
-  the device. The title above the olive tree always has the real name.
+  the device. The title above the olive tree always has the real name. Another switch puts the full
+  name on the ribbon while the circles keep the nicknames.
+- «خيارات» opens a panel with these switches, the calendar, the photos and numbers, PDF and print, and
+  the tree's own buttons. It sits beside the tree, or takes the lower half of a phone's screen.
 - The tree holds the first ancestor's descendants. A husband or wife from outside has a
   profile, but no place of their own in the tree.
 - When two cousins marry, their children are drawn once, under the father. Both parents'
