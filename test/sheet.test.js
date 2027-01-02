@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { world as make, signIn, codeFor, CODE } from './fake-google.js';
 import { createFamily } from '../site/js/model.js';
+import { copyTree } from '../site/js/clone.js';
 
 const code = process.env.CODE_FILE ? readFileSync(process.env.CODE_FILE, 'utf8') : CODE;
 const A = signIn('Admin@Example.test'), M = signIn('member@example.test'), S = signIn('stranger@example.test');
@@ -20,8 +21,8 @@ const edit = (person, changes, before) => ({ op: { kind: 'edit', person, changes
 const add = (relation, of, changes, more) => ({ op: { kind: 'add', relation, of, changes, ...more } });
 const error = r => { assert.equal(r.ok, false); return r.error; };
 const ok = r => { assert.equal(r.ok, true, r.error); return r.data; };
-const ALL = ['tree', 'suggest', 'change', 'suggestions', 'decide', 'members', 'member', 'history', 'undo', 'photo'];
-const ADMIN = ALL.slice(2, -1);
+const ALL = ['tree', 'suggest', 'change', 'suggestions', 'decide', 'members', 'member', 'history', 'undo', 'settings', 'setting', 'cloned', 'paste', 'pastePhotos', 'copy', 'copyPhotos', 'photo'];
+const ADMIN = ALL.slice(2, -3);
 
 /* ---------- who gets in ---------- */
 test('nobody and strangers get nothing from a private tree', () => {
@@ -191,7 +192,7 @@ test('the limits are the Settings tab\'s: changed, switched off, missing or nons
   w.set('minMarriageAge', '18'); assert.equal(w.call(A, 'change', { op: { kind: 'marriage', marriage: '1', changes: { from: '1866' } } }).limit, 18);
 });
 test('a sheet whose limits were deleted still works, with the usual ones', () => {
-  const w = world(), d = w.tabs.get('Settings').d; d.splice(7); assert.equal(d.length, 7);
+  const w = world(), d = w.tabs.get('Settings').d; d.splice(d.findIndex(r => r[0] === 'maxLife')); assert.ok(d.some(r => r[0] === 'address'));
   assert.equal(w.call(A, 'change', edit(5, { born: '1800', died: '1921' }, {})).limit, 120); ok(w.call(A, 'change', edit(5, { born: '1920' }, {}))); ok(w.call(A, 'change', add('parent', 1, { name: 'حسن', gender: 'm' })));
 });
 test('a new first ancestor keeps the notes in the Settings tab, and can be undone', () => {
@@ -266,6 +267,89 @@ test('a tree from before photos goes on as it was, and its first photo adds what
   ok(w.call(A, 'change', photo(5, jpeg(1)))); assert.equal(d[0][15], 'photo'); assert.equal(ok(w.call(M, 'photo', { photo: person(w, 5).photo })).picture, jpeg(1));
   const q = world(); q.tabs.get('Photos').d[0] = ['my own']; assert.deepEqual([q.call(A, 'change', photo(5, jpeg(1)))].map(r => [r.error, r.limit]), [['wrong_columns', 'Photos']]); assert.equal(q.tabs.get('Photos').d.length, 1);
   const o = world(), e = o.tabs.get('People').d; for (const r of e) r.length = 15; e[1][15] = 'a note of the admin'; const was = JSON.stringify(e); assert.equal(error(o.call(M, 'tree')), 'wrong_columns'); assert.equal(error(o.call(A, 'change', photo(5, jpeg(1)))), 'wrong_columns'); assert.equal(JSON.stringify(e), was);
+});
+
+/* ---------- settings ---------- */
+test('an admin turns the switches on and off, and nothing else this way', () => {
+  const w = world(); assert.deepEqual(ok(w.call(A, 'settings')), { cloning: false, clonePhotos: false, public: false }); assert.equal(error(w.call('', 'tree')), 'not_allowed');
+  assert.deepEqual(ok(w.call(A, 'setting', { key: 'public', on: true })).settings, { cloning: false, clonePhotos: false, public: true }); ok(w.call('', 'tree'));
+  ok(w.call(A, 'setting', { key: 'public', on: true })); assert.equal(w.rows('History').length, 1); ok(w.call(A, 'setting', { key: 'public', on: 'yes' })); assert.equal(error(w.call('', 'tree')), 'not_allowed');
+  for (const key of ['root', 'address', 'x', undefined, '__proto__']) assert.equal(error(w.call(A, 'setting', { key, on: true })), 'unknown_action');
+  assert.equal(ok(w.call(A, 'history'))[0].fixed, true); assert.equal(error(w.call(A, 'undo', { change: '2' })), 'not_waiting'); assert.equal(error(w.call('', 'tree')), 'not_allowed');
+  const d = w.tabs.get('Settings').d; d.splice(d.findIndex(r => r[0] === 'cloning'), 1); assert.equal(ok(w.call(A, 'setting', { key: 'cloning', on: true })).tree.clone, 'yes'); assert.ok(w.rows('Settings').find(r => r.key === 'cloning').note); // a tree from before
+});
+
+/* ---------- cloning ---------- */
+const OLD = 'REHEARSAL_TREE-1';
+/* 1 سالم + 2 ليلى: 3 عمر, 4 هدى. 3 + 6 سعاد: 5 أحمد, 7 منى. 4 + 8 خالد (an outsider): 9 زيد. 5 + 10 ندى, who is 4's and so from the other branch: 11 بدر. 3 + 12 رنا: no children. 13 سمير: سعاد's, from before. */
+function big(switches = ['cloning', 'clonePhotos']) {
+  const w = world(); w.tabs.get('People').d.length = 5;
+  for (const p of [{ id: 5, name: 'أحمد', gender: 'm', father: 3, mother: 6, bio: '=1+1' }, { id: 6, name: 'سعاد', gender: 'f' }, { id: 7, name: 'منى', gender: 'f', father: 3, mother: 6 }, { id: 8, name: 'خالد', surname: 'الآخر', gender: 'm' }, { id: 9, name: 'زيد', gender: 'm', father: 8, mother: 4 },
+    { id: 10, name: 'ندى', gender: 'f', father: 8, mother: 4 }, { id: 11, name: 'بدر', gender: 'm', father: 5, mother: 10 }, { id: 12, name: 'رنا', gender: 'f' }, { id: 13, name: 'سمير', gender: 'm', mother: 6 }]) w.add('People', p);
+  w.add('Marriages', { id: 2, husband: 3, wife: 12, from: '1950' }); for (const k of switches) w.set(k, 'yes'); return w;
+}
+const fresh = () => { const w = make({ code, answers: ['مؤقت', 'المؤقت'] }); return w; };
+/* The site's own steps, between two stand-ins. */
+const clone = (from, to, person = '', more = {}) => copyTree({ from: OLD, person, going: () => true, tell() {}, source: async (a, m) => answer(from.call(M, a, m)), target: async (a, m) => answer(to.call(A, a, m)), ...more });
+const answer = r => { if (!r.ok) throw Object.assign(new Error(r.error), { code: r.error }); return JSON.parse(JSON.stringify(r.data)); };
+const ids = w => w.rows('People').map(p => p.id).sort((a, b) => a - b).join(), refused = (p, code) => assert.rejects(p, { code });
+test('only members copy, and only when the admin allows it', async () => {
+  const off = big([]); for (const who of [A, M]) for (const a of ['copy', 'copyPhotos']) assert.equal(error(off.call(who, a)), 'clone_off'); assert.equal(ok(off.call(M, 'tree')).clone, undefined); assert.equal(off.rows('History').length, 0);
+  const w = big(); w.set('public', 'yes'); for (const who of ['', S]) { for (const a of ['copy', 'copyPhotos']) assert.equal(error(w.call(who, a)), 'not_allowed'); assert.equal(ok(w.call(who, 'tree')).clone, undefined); }
+  assert.equal(ok(w.call(M, 'tree')).clone, 'photos'); ok(w.call(M, 'copy')); const people = big(['cloning']); assert.equal(ok(people.call(M, 'tree')).clone, 'yes'); ok(people.call(M, 'copy')); assert.equal(error(people.call(M, 'copyPhotos', { photos: [] })), 'clone_off');
+});
+test('a whole tree is copied with its photos, and nothing of who was in it', async () => {
+  const w = big(), n = fresh(); for (const i of [5, 8]) ok(w.call(A, 'change', photo(i, jpeg(i)))); ok(w.call(M, 'suggest', edit(5, { work: 'x' }, { work: '' })));
+  const before = w.rows('People'), r = await clone(w, n); assert.deepEqual(r, { people: 13, photos: 2, missing: 0 });
+  assert.deepEqual(n.rows('People'), before); assert.deepEqual(n.rows('Marriages'), w.rows('Marriages')); assert.deepEqual(w.rows('People'), before); for (const i of [5, 8]) assert.equal(ok(n.call(A, 'photo', { photo: person(n, i).photo })).picture, jpeg(i));
+  assert.deepEqual(n.rows('Members').map(m => m.email), ['admin@example.test']); assert.equal(n.rows('Suggestions').length, 0); assert.deepEqual(n.rows('History').map(h => h.what), ['clone']); assert.ok(!JSON.stringify([...n.tabs.values()].map(s => s.d)).includes('member@'));
+  const tree = ok(n.call(A, 'tree')); assert.equal(tree.family, 'التجريبي'); assert.equal(tree.title, 'شجرة عائلة المؤقت'); assert.equal(createFamily(tree).nodes.size, createFamily(ok(w.call(A, 'tree'))).nodes.size); assert.equal(n.rows('Settings').some(s => s.key === 'copying'), false); assert.equal(ok(n.call(A, 'cloned')).state, 'used');
+  ok(n.call(A, 'change', edit(5, { name: 'يونس' }, { name: 'أحمد' }))); assert.equal(person(w, 5).name, 'أحمد'); assert.equal(ok(n.call(A, 'change', add('child', 5, { name: 'آدم', gender: 'm' }))).tree.people.length, 14);
+});
+test('the original says who copied what, and that cannot be undone', async () => {
+  const w = big(); await clone(w, fresh()); await clone(w, fresh(), '5'); const h = ok(w.call(A, 'history')); assert.deepEqual(h.map(x => [x.what, x.by, x.fixed, x.rows.length]), [['copy 5', 'member@example.test', true, 0], ['copy', 'member@example.test', true, 0]]);
+  for (const change of ['1', '2']) assert.equal(error(w.call(A, 'undo', { change })), 'not_waiting'); ok(w.call(A, 'change', edit(5, { work: 'x' }, { work: '' }))); ok(w.call(A, 'undo', { change: '3' }));
+});
+test('a branch: the person, all descendants, everyone they married, and the fathers above', async () => {
+  const of = async id => { const n = fresh(); await clone(big(), n, id); createFamily(ok(n.call(A, 'tree'))); return n; };
+  const three = await of('3'); assert.equal(ids(three), '1,3,5,6,7,10,11,12'); assert.equal(person(three, 3).father, '1'); assert.equal(person(three, 3).mother, ''); assert.deepEqual([person(three, 10).father, person(three, 10).mother], ['', '']); assert.deepEqual([person(three, 11).father, person(three, 11).mother], ['5', '10']); assert.deepEqual(three.rows('Marriages').map(m => [m.husband, m.wife, m.from]), [['3', '12', '1950']]);
+  const four = await of('4'); assert.equal(ids(four), '1,4,5,8,9,10,11'); assert.deepEqual([person(four, 5).father, person(four, 5).mother], ['', '']); assert.equal(person(four, 10).father, '8'); assert.equal(four.rows('Marriages').length, 0); assert.equal(four.rows('Settings').find(s => s.key === 'root').value, '1');
+  const nine = await of('9'); assert.equal(ids(nine), '8,9'); assert.deepEqual(nine.rows('Settings').filter(s => /^(root|family)$/.test(s.key)).map(s => s.value), ['الآخر', '8']); // his line of fathers is the other family's
+  assert.equal(ids(await of('7')), '1,3,7'); const lone = await of('12'); assert.equal(ids(lone), '3,12'); await refused(clone(big(), fresh(), '99'), 'no_such_person');
+});
+test('a copy goes into a new tree only', async () => {
+  for (const spoil of [n => n.add('People', { id: 2, name: 'x' }), n => n.add('Marriages', { id: 1, husband: 1, wife: 1 }), n => n.add('Suggestions', { id: 1, status: 'waiting', op: '{}' })]) { const w = big(), n = fresh(); spoil(n); const was = JSON.stringify(n.rows('People')); await refused(clone(w, n), 'clone_used'); assert.equal(JSON.stringify(n.rows('People')), was); assert.equal(w.rows('History').length, 0); assert.equal(error(n.call(A, 'paste', { from: OLD, people: [], marriages: [] })), 'clone_used'); }
+  const n = fresh(); await clone(big(), n); await refused(clone(big(), n), 'clone_used'); assert.equal(error(n.call(A, 'pastePhotos', { photos: [], done: true })), 'clone_used');
+});
+test('a copy that stops goes on where it was, without anyone twice', async () => {
+  const w = big(), n = fresh(); for (let i = 20; i < 65; i++) { w.add('People', { id: i, name: `ا${i}`, gender: 'm', father: 3, photo: `00000000-0000-0000-0000-0000000000${i}` }); w.add('Photos', { id: `00000000-0000-0000-0000-0000000000${i}`, person: i, picture: jpeg(i) }); }
+  let asked = 0; const stop = { target: async (a, m) => { if (a === 'pastePhotos' && ++asked === 2) throw Object.assign(new Error(), { code: 'offline' }); return answer(n.call(A, a, m)); } };
+  await refused(clone(w, n, '', stop), 'offline'); assert.equal(n.rows('Photos').length, 20); assert.deepEqual([ok(n.call(A, 'cloned')).state, ok(n.call(A, 'cloned')).photos.length], ['photos', 25]); await refused(clone(w, n, '', { from: 'ANOTHER_TREE-1' }), 'clone_used');
+  const lost = n.rows('People').find(p => p.photo && !n.rows('Photos').some(x => x.id === p.photo)); assert.equal(error(n.call(A, 'photo', { photo: lost.photo })), 'no_photo'); w.tabs.get('Photos').d.splice(45, 1);
+  assert.deepEqual(await clone(w, n), { people: 58, photos: 24, missing: 1 }); assert.equal(n.rows('Photos').length, 44); assert.equal(n.rows('People').length, 58); assert.equal(n.rows('People').filter(p => p.photo).length, 44); assert.equal(w.rows('History').length, 1); assert.deepEqual(n.rows('Photos').map(p => p.picture), n.rows('Photos').map(p => jpeg(p.person)));
+  const c = fresh(); let open = true; await refused(clone(w, c, '', { going: () => open, tell() { open = false; } }), 'closed'); assert.equal(c.rows('People').length, 58); assert.equal(c.rows('Photos').length, 0);
+});
+test('photos stay behind when the admin says so, also halfway', async () => {
+  const w = big(['cloning']), n = fresh(); ok(w.call(A, 'change', photo(5, jpeg(1)))); assert.deepEqual(await clone(w, n), { people: 13, photos: 0, missing: 0 }); assert.equal(person(n, 5).photo, '');
+  w.set('clonePhotos', 'yes'); const c = fresh(); assert.deepEqual(await clone(w, c, '', { tell() { w.set('clonePhotos', 'no'); } }), { people: 13, photos: 0, missing: 1 }); assert.equal(person(c, 5).photo, '');
+  w.set('clonePhotos', 'yes'); ok(w.call(M, 'suggest', photo(4, jpeg(2)))); const waiting = w.rows('Photos')[1].id, mine = person(w, 5).photo; assert.deepEqual(ok(w.call(M, 'copyPhotos', { photos: [waiting, 'x', '', mine] })).map(x => x.id), [mine]); assert.deepEqual(ok(w.call(M, 'copyPhotos', { photos: 'x' })), []);
+});
+test('everyone copied keeps where they first came from, through a second copy too', async () => {
+  const w = big(), n = fresh(), c = fresh(); await clone(w, n); const one = w.rows('Settings').find(s => s.key === 'identity').value; assert.deepEqual(n.rows('Origins').map(o => o.origin), w.rows('People').map(p => `${one}:${p.id}`));
+  n.set('cloning', 'yes'); n.add('Members', { email: 'member@example.test', role: 'member' }); ok(n.call(A, 'change', add('child', 5, { name: 'آدم', gender: 'm' }))); await clone(n, c); const two = n.rows('Settings').find(s => s.key === 'identity').value; assert.notEqual(one, two);
+  const o = Object.fromEntries(c.rows('Origins').map(r => [r.id, r.origin])); assert.equal(o['5'], `${one}:5`); assert.equal(o['14'], `${two}:14`); await clone(w, fresh()); assert.equal(w.rows('Settings').filter(s => s.key === 'identity').length, 1);
+});
+test('what a stranger\'s script sends is checked before anything is written', () => {
+  const good = () => ({ from: OLD, root: '1', family: 'x', people: [{ id: '1', name: 'سالم', gender: 'm', origin: '00000000-0000-0000-0000-000000000000:1' }], marriages: [] });
+  const bad = (spoil, why = 'bad_clone') => { const n = fresh(), was = JSON.stringify([...n.tabs.values()].map(s => s.d)), x = good(); spoil(x); assert.equal(error(n.call(A, 'paste', x)), why); assert.equal(JSON.stringify([...n.tabs.values()].map(s => s.d)), was); };
+  for (const s of [x => { x.from = '../x'; }, x => { x.people = 'x'; }, x => { x.marriages = null; }, x => { x.people.push(null); }, x => { x.people[0].id = 'a b'; }, x => { x.people[0].name = 'x'.repeat(201); }, x => { x.people[0].photo = 'https://evil.test/a'; }, x => { x.people[0].origin = 'x'; }]) bad(s);
+  bad(x => { x.root = '9'; }, 'is_root'); bad(x => { x.people[0].father = '5'; }, 'no_such_father'); bad(x => { x.people.push(x.people[0]); }, 'duplicate_id'); bad(x => { x.people = []; }, 'is_root');
+  const n = fresh(), x = good(); x.people[0].bio = '=IMPORTXML("x")'; x.people[0].photo = '00000000-0000-0000-0000-000000000001'; ok(n.call(A, 'paste', x)); assert.equal(person(n, 1).bio, '=IMPORTXML("x")');
+  assert.equal(error(n.call(A, 'pastePhotos', { photos: [{ id: x.people[0].photo, picture: 'https://evil.test/a' }] })), 'bad_photo'); assert.equal(ok(n.call(A, 'pastePhotos', { photos: [{ id: 'other', picture: jpeg(1) }, null] })).photos.length, 1); assert.equal(n.rows('Photos').length, 0);
+});
+test('more people than a new tab has rows, and trees from before cloning', async () => {
+  const w = big(), n = fresh(); for (let i = 20; i < 1300; i++) w.add('People', { id: i, name: 'ا', gender: 'm', father: 3 }); for (const x of [w, n]) x.tabs.delete('Origins'); assert.equal((await clone(w, n)).people, 1293); assert.equal(n.rows('Origins').length, 1293); ok(n.call(A, 'change', add('child', 5, { name: 'آدم', gender: 'm' }))); assert.equal(n.rows('People').length, 1294);
+  const o = fresh(); for (let i = 1; i < 1000; i++) o.add('History', { change: 1, tab: 'People', key: 1, what: 'edit' }); ok(o.call(A, 'change', edit(1, { work: 'x' }, { work: '' }))); assert.equal(o.rows('History').length, 1000);
 });
 
 /* ---------- members and history ---------- */

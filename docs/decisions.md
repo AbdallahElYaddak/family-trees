@@ -51,6 +51,11 @@ Agreed with the project's owner on 2027-01-01.
 | Cropping | The person adding it moves and zooms it inside a square before saving |
 | Members | May suggest a photo; an admin approves it |
 | Cloning | Invited members only, when the admin allows it, even if the tree is public. A clone includes the photos, with a separate switch to leave them out |
+| A clone | Always a new tree, owned by the person who made it and separate from their others. Who copied what is in the first tree's history |
+| A branch | The person, all descendants through sons and daughters, everyone they married, and only the direct fathers above. A spouse from another branch comes without their parents |
+| Settings tab on the site | Switches for cloning, photos in a clone, and a public tree, which is asked about first. All off at first |
+| Merging, next | Into a tree the person manages, from another of their trees: a list of proposed edits to approve one by one. Deletions are never proposed |
+| Spouses switch | In the diagram only; the olive tree always shows the person's spouses |
 | Order | Photos first, then cloning |
 
 ## Historical figures

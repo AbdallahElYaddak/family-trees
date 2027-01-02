@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { editOp } from '../site/js/editor.js';
 import { frame, smallest } from '../site/js/crop.js';
+import { treeIn } from '../site/js/clone.js';
 import { convert, dateIn } from '../site/js/dates.js';
 import { claims, goodTree } from '../site/js/session.js';
 import { CLIENT_ID } from '../site/js/config.js';
@@ -40,6 +41,9 @@ test('no word is given twice: the second would quietly replace the first', () =>
 test('the square that is kept never leaves the picture', () => {
   assert.deepEqual(frame(400, 300, { x: 200, y: 150, zoom: 1 }), { side: 300, left: 50, top: 0 }); assert.deepEqual(frame(400, 300, { x: -50, y: 900, zoom: 1 }), { side: 300, left: 0, top: 0 });
   assert.deepEqual(frame(400, 300, { x: 999, y: 999, zoom: 3 }), { side: 100, left: 300, top: 200 }); assert.deepEqual(frame(300, 400, { x: 150, y: 200, zoom: .2 }), { side: 300, left: 0, top: 50 });
+});
+test('the tree in a link is found, and nothing else is taken for one', () => {
+  assert.equal(treeIn(' https://x.test/family-trees/#tree=ABCDEFGHIJ-1_2&person=5 '), 'ABCDEFGHIJ-1_2'); for (const s of ['', 'ABCDEFGHIJ-1_2', 'https://x.test/#tree=ab', 'https://x.test/#tree=a/../../bcdefghijk', undefined, 'https://docs.google.com/spreadsheets/d/x/edit#gid=0']) assert.equal(treeIn(s), '');
 });
 test('a picture is made smaller until it fits, and no smaller', () => {
   const tried = [], make = (size, q) => { tried.push([size, q]); return 'x'.repeat(Math.round(size * size * q / 4)); };
