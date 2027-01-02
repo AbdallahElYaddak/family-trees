@@ -14,7 +14,7 @@ export const goodTree = id => /^[A-Za-z0-9_-]{10,200}$/.test(id);
 /** signIn(): shows the sign-in box; resolves once signed in, rejects when it is closed. */
 export function createSession(tree, { signIn }) {
   const COPY = `tree:${tree}`, TOKEN = `sign-in:${tree}`;
-  let google = null;
+  let google = null, script = null;
 
   function token() { const s = read(sessionStorage, TOKEN); return s && claims(s).exp * 1000 > Date.now() + 30000 ? s : ''; }
   const copy = () => read(localStorage, COPY);
@@ -28,13 +28,15 @@ export function createSession(tree, { signIn }) {
       const r = await fetch(apiFor(tree), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...more, action, token: sent || undefined }), signal: AbortSignal.timeout(45000) });
       answer = await r.json();
     } catch { throw fault(['suggest', 'change', 'decide', 'member', 'undo'].includes(action) ? 'no_answer' : 'offline'); }
-    if (answer.ok) return answer.data;
+    if (answer.ok) { script = answer.script || 0; return answer.data; }
     if (/^(bad_sign_in|sign_in_expired|sign_in_for_another_tree)$/.test(answer.error)) sessionStorage.removeItem(TOKEN);
     throw fault(answer.error || 'failed', answer.person, answer.limit);
   }
 
   return {
     token, copy, keep, erase,
+    /** The version of the tree's script, as its last answer gave it to an admin. 0: from before versions. */
+    script: () => script,
     email: () => claims(token()).email || '',
     /** Asks the script, signing in first when needed. */
     async call(action, more) { if (!token()) await signIn(); return ask(action, more, token()); },

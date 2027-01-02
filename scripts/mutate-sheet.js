@@ -50,6 +50,13 @@ const CUTS = [
   ['whole tree checked before writing', "  validate_(t);" + String.fromCharCode(10) + '  if (known)', '  if (known)'],
   ['whole tree checked before suggesting', "  });\n  validate_(t);\n  refuseNew_", '  });\n  refuseNew_'],
   ['undo sees newer work', "if (Object.prototype.hasOwnProperty.call(p, 'expect') && pack_(p.tab, before) !== p.expect) throw fail_('changed_meanwhile', p.key);", ''],
+  ['history: only what really differs', "if (pack_(r.tab, find_(t, r.tab, r.key)) === pack_(r.tab, r.after)) return;", ''],
+  ['history: changed by hand', "[0] || 'sheet';", '[0];'],
+  ['history: an undone change is not named', 'if (by[n].undone) return false;', ''],
+  ['history: an undo is not named', 'return !odd;', 'return true;'],
+  ['history: an undo of something older is named', '&& Number(m[1]) > Number(h); n = m[1])', '; n = m[1])'],
+  ['history: undone ones say nothing', 'return !h.undone;', 'return true;'],
+  ['version: only for an admin', "who.role === 'admin' ? VERSION : undefined", 'VERSION'],
   ['undone once', '!recs.length || recs[0].undone', '!recs.length'],
   ['only edits and additions suggested', "if (op.kind !== 'edit' && op.kind !== 'add') throw fail_('not_allowed');", ''],
   ['suggestions limit', "throw fail_('too_many');", ';'],
@@ -113,7 +120,7 @@ const base = process.env.FT_TEMP || tmpdir(); mkdirSync(base, { recursive: true 
 const dir = mkdtempSync(join(base, 'mutate-sheet-'));
 const run = text => new Promise(done => {
   const file = join(dir, `${run.n = (run.n || 0) + 1}.gs`); writeFileSync(file, text);
-  execFile(process.execPath, ['--test', 'test/sheet.test.js'], { cwd: root, env: { ...process.env, CODE_FILE: file }, timeout: 60000 },
+  execFile(process.execPath, ['test/sheet.test.js'], { cwd: root, env: { ...process.env, CODE_FILE: file }, timeout: 60000 },
     (err, out) => done({ failed: Number((out.match(/^# fail (\d+)/m) || [])[1] ?? -1), passed: Number((out.match(/^# pass (\d+)/m) || [])[1] ?? -1) }));
 });
 let bad = 0;
@@ -128,7 +135,7 @@ try {
       if (!r || r.failed < 1) { bad++; console.log(r ? `NOT NOTICED  ${name} (${JSON.stringify(r)})` : `TEXT FOUND ${n} TIMES  ${name}`); }
     }
   };
-  await Promise.all(Array.from({ length: Math.max(1, Math.min(4, cpus().length - 2)) }, worker));
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(4, cpus().length - 1)) }, worker));
   console.log(`${CUTS.length - bad} of ${CUTS.length} removed checks noticed by the tests (${clean.passed} tests)`);
 } finally { rmSync(dir, { recursive: true, force: true }); }
 process.exitCode = bad ? 1 : 0;

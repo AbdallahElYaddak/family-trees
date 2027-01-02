@@ -241,6 +241,26 @@ test('an undo that would lose newer work is refused', () => {
   const w = world(); ok(w.call(A, 'change', edit(5, { name: 'يونس' }, { name: 'أحمد' }))); ok(w.call(A, 'change', edit(5, { name: 'أنس' }, { name: 'يونس' }))); assert.equal(error(w.call(A, 'undo', { change: '1' })), 'changed_meanwhile');
   ok(w.call(A, 'change', add('child', 5, { name: 'آدم', gender: 'm' }))); ok(w.call(A, 'change', add('child', 6, { name: 'كرم', gender: 'm' }))); assert.equal(error(w.call(A, 'undo', { change: '3' })), 'no_such_father');
 });
+test('the history says what stands in the way of an undo, and only then', () => {
+  const w = world(), died = (to, was) => ok(w.call(A, 'change', edit(5, { died: to }, { died: was }))), newer = () => ok(w.call(A, 'history')).map(h => h.newer).reverse(), undo = n => w.call(A, 'undo', { change: n });
+  died('1970', ''); died('1971', '1970'); assert.deepEqual(newer(), ['2', undefined]); ok(w.call(A, 'change', edit(4, { work: 'x' }, {}))); assert.deepEqual(newer(), ['2', undefined, undefined]);
+  died('1970', '1971'); assert.deepEqual(newer(), [undefined, '4', undefined, undefined]); // back to what change 1 saved
+  died('1972', '1970'); assert.deepEqual(newer(), ['5', '5', undefined, '5', undefined]); assert.equal(error(undo('1')), 'changed_meanwhile'); ok(undo('5')); assert.deepEqual(newer(), [undefined, '4', undefined, undefined, undefined, undefined]); ok(undo('1'));
+  const c = world(), cut = n => ok(c.call(A, 'undo', { change: n })); for (const [x, y] of [['1970', ''], ['1971', '1970']]) ok(c.call(A, 'change', edit(5, { died: x }, { died: y }))); cut('2'); cut('1'); assert.equal(ok(c.call(A, 'history')).find(h => h.change === '3').newer, '4'); // 4 undid something older than 3
+  const b = world(); ok(b.call(A, 'change', add('spouse', 5, { name: 'ريم', gender: 'f' }))); ok(b.call(A, 'change', edit(6, { work: 'x' }, {}))); assert.equal(ok(b.call(A, 'history'))[1].newer, '2'); // two rows, one of them changed
+  const d = b.tabs.get('People').d; d.find(r => r[0] === '6')[d[0].indexOf('work')] = 'y'; assert.equal(ok(b.call(A, 'history'))[0].newer, 'sheet');
+});
+test('undoing what the history names always leads back to the change, in any order', () => {
+  let seed = 7; const some = n => (seed = seed * 48271 % 2147483647) % n;
+  for (let round = 0; round < 6; round++) {
+    const w = world(), list = () => ok(w.call(A, 'history')), undo = n => ok(w.call(A, 'undo', { change: n }));
+    for (let i = 0; i < 9; i++) { const can = list().filter(h => !h.undone && !h.newer), was = person(w, 5).died; if (can.length && some(5) < 2) undo(can[some(can.length)].change); else ok(w.call(A, 'change', edit(5, { died: String((Number(was) || 1970) + 1 + some(3)) }, { died: was }))); }
+    const first = list().filter(h => !h.undone).pop(); let steps = 0;
+    for (let h; (h = list().find(x => x.change === first.change)).newer;) { assert.ok(++steps < 12, 'goes round in circles'); undo(h.newer); }
+    undo(first.change);
+  }
+});
+test('only an admin is told the script\'s version', () => { const w = world(); assert.ok(w.call(A, 'tree').script > 1); assert.equal('script' in w.call(M, 'tree'), false); });
 test('the history says who, when and the old value', () => { const w = world(); ok(w.call(A, 'change', edit(5, { name: 'يونس' }, { name: 'أحمد' }))); const [h] = ok(w.call(A, 'history')); assert.equal(h.by, 'admin@example.test'); assert.ok(Date.parse(h.when)); assert.equal(h.rows[0].before.name, 'أحمد'); });
 test('the number of someone deleted is not used again', () => { const w = world(); ok(w.call(A, 'change', { op: { kind: 'delete', person: 5 } })); ok(w.call(A, 'change', add('child', 3, { name: 'آدم', gender: 'm' }))); assert.equal(person(w, 5), undefined); assert.equal(person(w, 6).name, 'آدم'); });
 

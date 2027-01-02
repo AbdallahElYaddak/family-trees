@@ -12,6 +12,9 @@
 var CLIENT_ID = '340659361453-a55plffcoe6ltgh1ve5hl60r4gouv679.apps.googleusercontent.com';
 var SITE = 'https://abdallahelyaddak.github.io/family-trees/';
 
+/* Raised with every change to this file, together with site/js/version.js: the site tells an admin whose copy is older. */
+var VERSION = 2;
+
 /* Each tab and its columns. The first column is the row's key, except in Suggestions and History, which only grow. */
 var TABS = {
   People: ['id', 'name', 'surname', 'gender', 'father', 'mother', 'born', 'bornHijri', 'died', 'diedHijri', 'place', 'work', 'bio', 'unsure', 'hint'],
@@ -68,7 +71,7 @@ function handle_(req) {
   if (!action) throw fail_('unknown_action');
   var who = visitor_(req);
   if (!allowed_(who, action.role)) throw fail_('not_allowed');
-  return { ok: true, data: action.run(req, who) };
+  return { ok: true, data: action.run(req, who), script: who.role === 'admin' ? VERSION : undefined };
 }
 
 /* ---------- who is asking ---------- */
@@ -535,13 +538,32 @@ function member_(req, who) {
 /* ---------- history ---------- */
 
 /** The newest changes first, each with its rows. */
+/**
+ * newer: what stands in the way of an undo. It is the number of the later change to undo first, or 'sheet' when the
+ * row was changed by hand. A change and its undo cancel each other, so neither is named: undoing an undo would only
+ * bring the change back.
+ */
 function history_() {
-  var list = [], by = {};
+  var list = [], by = {}, touched = {}, t = load_();
   rows_('History').forEach(function (r) {
+    var k = r.tab + ' ' + r.key; (touched[k] = touched[k] || []).unshift(r.change);
     if (!by[r.change]) { by[r.change] = { change: r.change, when: r.when, by: r.by, what: r.what, undone: r.undone, rows: [] }; list.push(by[r.change]); }
     by[r.change].rows.push({ tab: r.tab, key: r.key, before: r.before ? JSON.parse(r.before) : null, after: r.after ? JSON.parse(r.after) : null });
   });
-  return list.reverse().slice(0, 100);
+  var stands = function (n, h) { // is the later change n still in force, seen from h?
+    if (by[n].undone) return false;
+    for (var odd = false, m; (m = /^undo (.+)$/.exec(by[n].what)) && Number(m[1]) > Number(h); n = m[1]) odd = !odd;
+    return !odd;
+  };
+  list = list.reverse().slice(0, 100);
+  list.filter(function (h) { return !h.undone; }).forEach(function (h) {
+    h.rows.forEach(function (r) {
+      if (pack_(r.tab, find_(t, r.tab, r.key)) === pack_(r.tab, r.after)) return;
+      var later = touched[r.tab + ' ' + r.key].filter(function (n) { return Number(n) > Number(h.change) && stands(n, h.change); })[0] || 'sheet';
+      if (!h.newer || h.newer === 'sheet' || Number(later) > Number(h.newer)) h.newer = later;
+    });
+  });
+  return list;
 }
 
 /** Puts back what a change replaced. Refused when any of it was changed again since. */
