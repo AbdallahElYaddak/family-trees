@@ -56,7 +56,11 @@ Agreed with the project's owner on 2027-01-01.
 | A clone | Always a new tree, owned by the person who made it and separate from their others. Who copied what is in the first tree's history |
 | A branch | The person, all descendants through sons and daughters, everyone they married, and only the direct fathers above. A spouse from another branch comes without their parents |
 | Settings tab on the site | Switches for cloning, photos in a clone, and a public tree, which is asked about first. All off at first |
-| Merging, next | Into a tree the person manages, from another of their trees: a list of proposed edits to approve one by one. Deletions are never proposed |
+| Merging | Into a tree the person manages, from another of their trees: a list of proposed edits, and nothing changes before they approve. Deletions are never proposed |
+| The list | Three groups with a tick for each line and one for the whole group: new people, missing details, and different values. Blanks are ticked already; where both trees have a value, the person's own stays unless they choose the other. Photos are treated the same way |
+| New people | Added under their fathers. Refusing a father leaves out his children, and the list says so |
+| Trees made apart | Pairs are suggested by name and father's name, and the person confirms each. Anyone not confirmed is a new person |
+| Undoing a merge | A whole merge is one change in the history, undone at once if nothing it touched has changed since |
 | Spouses switch | In the diagram only; the olive tree always shows the person's spouses |
 | Order | Photos first, then cloning |
 

@@ -30,7 +30,7 @@ export function createSession(tree, { signIn }) {
       /* text/plain: Google's scripts cannot answer the question a browser asks first for other kinds. */
       const r = await fetch(apiFor(tree), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...more, action, token: sent || undefined }), signal: AbortSignal.timeout(45000) });
       answer = await r.json();
-    } catch { throw fault(['suggest', 'change', 'decide', 'member', 'undo', 'setting', 'copy', 'paste', 'pastePhotos'].includes(action) ? 'no_answer' : 'offline'); }
+    } catch { throw fault(['suggest', 'change', 'decide', 'member', 'undo', 'setting', 'copy', 'paste', 'pastePhotos', 'merge'].includes(action) ? 'no_answer' : 'offline'); }
     if (answer.ok) { script = answer.script || 0; return answer.data; }
     if (/^(bad_sign_in|sign_in_expired|sign_in_for_another_tree)$/.test(answer.error)) sessionStorage.removeItem(TOKEN);
     throw fault(answer.error || 'failed', answer.person, answer.limit);

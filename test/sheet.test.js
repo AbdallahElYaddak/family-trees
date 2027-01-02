@@ -6,6 +6,8 @@ import { readFileSync } from 'node:fs';
 import { world as make, signIn, codeFor, CODE } from './fake-google.js';
 import { createFamily } from '../site/js/model.js';
 import { copyTree } from '../site/js/clone.js';
+import { samePeople, proposals, chosen } from '../site/js/merge.js';
+import { sendMerge } from '../site/js/merge-box.js';
 
 const code = process.env.CODE_FILE ? readFileSync(process.env.CODE_FILE, 'utf8') : CODE;
 const A = signIn('Admin@Example.test'), M = signIn('member@example.test'), S = signIn('stranger@example.test');
@@ -21,7 +23,7 @@ const edit = (person, changes, before) => ({ op: { kind: 'edit', person, changes
 const add = (relation, of, changes, more) => ({ op: { kind: 'add', relation, of, changes, ...more } });
 const error = r => { assert.equal(r.ok, false); return r.error; };
 const ok = r => { assert.equal(r.ok, true, r.error); return r.data; };
-const ALL = ['tree', 'suggest', 'change', 'suggestions', 'decide', 'members', 'member', 'history', 'undo', 'settings', 'setting', 'cloned', 'paste', 'pastePhotos', 'addSmalls', 'copy', 'copyPhotos', 'smalls', 'photo'];
+const ALL = ['tree', 'suggest', 'change', 'suggestions', 'decide', 'members', 'member', 'history', 'undo', 'settings', 'setting', 'whole', 'wholePhotos', 'mergePhotos', 'merge', 'cloned', 'paste', 'pastePhotos', 'addSmalls', 'copy', 'copyPhotos', 'smalls', 'photo'];
 const ADMIN = ALL.slice(2, -4);
 
 /* ---------- who gets in ---------- */
@@ -455,4 +457,65 @@ test('a wrong address is not accepted', () => { const w = make({ code }); w.answ
 test('errors say nothing about the inside, and the lock is released', () => {
   const w = world(); assert.deepEqual(w.post('not json'), { ok: false, error: 'failed' }); assert.equal(w.log.length, 1); assert.equal(error(w.call(A, 'constructor')), 'unknown_action');
   w.call(A, 'change', edit(99, { name: 'x' })); assert.equal(w.locks(), 0);
+});
+
+/* ---------- merging ---------- */
+/** The site's own steps between two stand-ins. same: pairs the admin confirmed, [[other, mine]]. */
+const merged = async (mine, other, { same = [], off = [], on = [], ...more } = {}) => {
+  const a = ok(mine.call(A, 'whole')), b = ok(other.call(A, 'whole')), pairs = samePeople(a, b); for (const [o, m] of same) pairs.set(o, m);
+  const plan = proposals(a, b, pairs), choice = chosen(a, b, pairs, plan, { off: new Set(off), on: new Set(on), matched: same });
+  if (choice.count) choice.r = await sendMerge({ choice, title: b.title, source: async (x, m) => answer(other.call(A, x, m)), target: async (x, m) => answer(mine.call(A, x, m)), tell() {}, going: () => true, ...more }); return { plan, ...choice };
+};
+const two = async () => { const w = big(), n = fresh(); await clone(w, n); return [w, n]; };
+const tabs = (w, ...names) => JSON.stringify(names.map(n => w.rows(n))), kept = w => tabs(w, 'People', 'Marriages', 'Origins', 'Settings');
+test('a merge brings the new people, what was missing and what was chosen, as one change that one undo takes back', async () => {
+  const [w, n] = await two(); ok(w.call(A, 'change', add('child', 3, { name: 'لمى', gender: 'f' }))); // number 14 here is someone else than number 14 there
+  ok(n.call(A, 'change', add('child', 5, { name: 'آدم', gender: 'm', ...contact }, { other: 10 }))); ok(n.call(A, 'change', edit(5, { work: 'طبيب', born: '1950' }, {}))); ok(n.call(A, 'change', withSmall(7, 7))); ok(n.call(A, 'change', edit(9, { name: 'زياد' }, { name: 'زيد' })));
+  ok(w.call(A, 'whole')); w.tabs.get('Origins').d.length = 1; const before = kept(w), source = tabs(n, 'People', 'Marriages', 'Photos', 'History'), { plan, r } = await merged(w, n);
+  assert.deepEqual([plan.people.length, plan.details.map(x => `${x.of} ${x.key}`).sort(), plan.differences.map(x => `${x.of} ${x.key}`)], [1, ['5 born', '5 work', '7 photo'], ['9 name']]);
+  const p = person(w, 15); assert.deepEqual([p.name, p.father, p.mother, p.phones, p.links], ['آدم', '5', '10', tidyPhones, tidyLinks]); assert.equal(person(w, 5).work, 'طبيب'); assert.equal(person(w, 9).name, 'زيد'); assert.equal(person(w, 14).name, 'لمى'); assert.equal(r.tree.people.length, 15); createFamily(r.tree);
+  const photoId = person(w, 7).photo; assert.equal(ok(w.call(M, 'photo', { photo: photoId })).picture, jpeg(7)); assert.deepEqual(w.rows('Photos').map(x => [x.id, x.person, x.small]), [[photoId, '7', jpeg('s7', 300)]]); assert.equal(tabs(n, 'People', 'Marriages', 'Photos', 'History'), source);
+  const h = ok(w.call(A, 'history'))[0]; assert.deepEqual([h.what, h.newer], ['merge شجرة عائلة المؤقت', undefined]); assert.equal((await merged(w, n)).count, 0);
+  ok(w.call(A, 'undo', { change: h.change })); assert.equal(kept(w), before); assert.equal((await merged(w, n, { on: ['person 9 name'], off: ['14', 'person 5 work'] })).count, 3); assert.deepEqual([person(w, 9).name, person(w, 5).work, person(w, 5).born, w.rows('People').length], ['زياد', '', '1950', 14]);
+});
+test('a merge undone after something it added was changed again is refused', async () => {
+  const [w, n] = await two(); ok(n.call(A, 'change', add('child', 5, { name: 'آدم', gender: 'm' }))); await merged(w, n); ok(w.call(A, 'change', edit(14, { work: 'x' }, {}))); const was = kept(w);
+  assert.equal(error(w.call(A, 'undo', { change: ok(w.call(A, 'history'))[1].change })), 'changed_meanwhile'); assert.equal(kept(w), was);
+});
+test('marriages are merged, and a father above the first ancestor becomes the first', async () => {
+  const [w, n] = await two(); ok(n.call(A, 'change', add('spouse', 7, { name: 'حسن', gender: 'm' }, { from: '1990' }))); ok(n.call(A, 'change', { op: { kind: 'marriage', marriage: '2', changes: { to: '1960', note: 'x' }, before: {} } })); ok(n.call(A, 'change', { op: { kind: 'marriage', husband: '8', wife: '4', changes: { from: '1940' }, before: {} } }));
+  ok(n.call(A, 'change', add('parent', 1, { name: 'عيسى', gender: 'm' }))); ok(n.call(A, 'change', add('parent', 15, { name: 'موسى', gender: 'm' }))); const was = kept(w); ok(w.call(A, 'whole')); await merged(w, n);
+  const m = w.rows('Marriages').map(x => [x.husband, x.wife, x.from, x.to, x.note]); assert.deepEqual(m.slice(1), [['3', '12', '1950', '1960', 'x'], ['8', '4', '1940', '', ''], ['14', '7', '1990', '', '']].sort((a, b) => m.findIndex(x => x[0] === a[0]) - m.findIndex(x => x[0] === b[0])));
+  const root = ok(w.call(A, 'tree')).root; assert.equal(person(w, root).name, 'موسى'); assert.equal(person(w, person(w, 1).father).father, root); ok(w.call(A, 'undo', { change: ok(w.call(A, 'history'))[0].change })); assert.equal(w.rows('Settings').find(s => s.key === 'root').value, '1'); assert.equal(w.rows('People').length, JSON.parse(was)[0].length);
+});
+test('two trees made apart are joined by the people who were confirmed, and know each other afterwards', async () => {
+  const w = world(), n = world(); ok(n.call(A, 'change', add('child', 5, { name: 'آدم', gender: 'm' }))); ok(n.call(A, 'change', edit(5, { place: 'القاهرة' }, {}))); assert.equal((await merged(w, n)).count, 0);
+  const same = [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5']], r = await merged(w, n, { same }); assert.equal(r.send.add.length, 1); assert.equal(w.rows('People').length, 6); assert.equal(person(w, 5).place, 'القاهرة');
+  assert.equal(samePeople(ok(w.call(A, 'whole')), ok(n.call(A, 'whole'))).size, 6); const c = fresh(); w.set('cloning', 'yes'); await clone(w, c); assert.equal(samePeople(ok(c.call(A, 'whole')), ok(n.call(A, 'whole'))).size, 6); // also through a copy
+  ok(w.call(A, 'undo', { change: '1' })); assert.equal(samePeople(ok(w.call(A, 'whole')), ok(n.call(A, 'whole'))).size, 0); // a wrong pair is undone too
+});
+test('what a merge brings is checked like anything typed here, and a refusal writes nothing', () => {
+  const w = world(), id = '00000000-0000-0000-0000-000000000000', full = { add: [], edits: [], couples: [], marriages: [], origins: [] }, one = (more = {}, facts = {}) => ({ key: 'new:7', father: '5', mother: '', facts: { name: 'x', gender: 'm', ...facts }, origin: `${id}:7`, ...more });
+  ok(w.call(A, 'whole')); ok(w.call(A, 'mergePhotos', { photos: [] })); const was = kept(w), no = (more, code, person_) => { const r = w.call(A, 'merge', { ...full, ...more }); assert.equal(r.error, code, JSON.stringify(more)); if (person_) assert.equal(r.person, person_); assert.equal(kept(w), was); assert.equal(w.rows('History').length, 0); };
+  for (const k of Object.keys(full)) no({ add: [one()], [k]: undefined }, 'bad_merge'); no({}, 'nothing_to_change'); no({ origins: [{ id: '5', origin: `${id}:5` }] }, 'nothing_to_change');
+  no({ add: [one({ key: '7' })] }, 'bad_merge'); no({ add: [one(), one()] }, 'bad_merge'); no({ add: [null] }, 'bad_merge'); no({ add: [one({ father: 'new:9' })] }, 'bad_merge'); no({ add: [one({ father: '99' })] }, 'no_such_person'); no({ add: [one({ origin: 'x' })] }, 'bad_merge', 'new:7'); no({ add: [one()], origins: [{ id: '5', origin: 'x' }] }, 'bad_merge'); no({ add: [one()], origins: [{ id: '99', origin: `${id}:5` }] }, 'no_such_person');
+  no({ add: [one({}, { phones: 'x' })] }, 'bad_phone', 'new:7'); no({ add: [one({}, { name: '' })] }, 'name_needed', 'new:7'); no({ add: [one({}, { born: '3000' })] }, 'year_in_future', 'new:7'); no({ add: [one({}, { photo: id })] }, 'no_photo', 'new:7'); no({ add: [one({ father: '4' })] }, 'no_such_father', 'new:7'); no({ add: [one({ father: 'new:7' })] }, 'parent_loop', 'new:7');
+  const e = (changes, before = {}) => ({ id: '5', changes, before }); no({ edits: [e({ name: 'y' }, { name: 'old' })] }, 'changed_meanwhile', '5'); no({ edits: [e({ work: 'y' }), e({ place: 'y' })] }, 'bad_merge'); no({ edits: [{ ...e({ work: 'y' }), id: '99' }] }, 'no_such_person'); no({ edits: [e({ photo: id })] }, 'no_photo', '5'); no({ edits: [e({ links: 'x' })] }, 'bad_link', '5');
+  no({ couples: [{ husband: '1', wife: '2', facts: {} }] }, 'already_married'); no({ couples: [{ husband: '3', wife: '' }] }, 'bad_merge'); no({ couples: [{ husband: '3', wife: '5' }] }, 'bad_marriage'); no({ marriages: [{ id: '9', changes: { from: '1950' } }] }, 'no_such_marriage'); const m = { id: '1', changes: { from: '1950' }, before: {} }; no({ marriages: [m, m] }, 'bad_merge'); no({ marriages: [{ ...m, before: { from: '1' } }] }, 'changed_meanwhile', '1');
+  ok(w.call(A, 'merge', { ...full, add: [one({}, { bio: '=1+1', id: '1' })], couples: [{ husband: 'new:7', wife: '4', facts: {} }, { husband: 'new:7', wife: '4', facts: {} }] })); assert.equal(person(w, 6).bio, '=1+1'); assert.equal(w.rows('Marriages').length, 2);
+});
+test('pictures of a merge that never came do not stay, and one in use always does', async () => {
+  const w = world(), at = n => `00000000-0000-0000-0000-0000000000${n}`, bring = (...ns) => w.call(A, 'mergePhotos', { photos: ns.map(n => ({ id: at(n), picture: jpeg(n), small: 'x' })) }), here = () => w.rows('Photos').map(p => p.id); ok(w.call(A, 'change', photo(5, jpeg(1)))); const own = person(w, 5).photo;
+  ok(bring(10, 11, 12)); ok(bring(11)); assert.deepEqual(here(), [own, at(10), at(11), at(12)]); assert.equal(w.rows('Photos')[1].small, ''); assert.equal(error(w.call(M, 'photo', { photo: at(10) })), 'no_photo'); w.tabs.get('People').d.find(r => r[0] === '4')[15] = at(10);
+  assert.deepEqual(ok(w.call(A, 'mergePhotos', { want: [at(12), at(13)] })), { need: [at(13)] }); assert.deepEqual(here(), [own, at(10), at(12)]);
+  assert.equal(error(w.call(A, 'mergePhotos', { photos: [{ id: 'x', picture: jpeg(1) }] })), 'bad_photo'); assert.equal(error(w.call(A, 'mergePhotos', { photos: [{ id: at(14), picture: 'x' }] })), 'bad_photo'); assert.equal(here().length, 3);
+});
+test('a picture that the other tree lost is left out, and closing the window stops before anything changes', async () => {
+  const [w, n] = await two(); ok(n.call(A, 'change', withSmall(7, 7))); ok(n.call(A, 'change', edit(5, { work: 'x' }, {}))); const was = kept(w); await refused(merged(w, n, { going: () => false }), 'closed'); assert.equal(JSON.parse(kept(w))[0].length, JSON.parse(was)[0].length); assert.equal(person(w, 5).work, '');
+  n.tabs.get('Photos').d.length = 1; const { r } = await merged(w, n); assert.equal(r.missing, 1); assert.equal(person(w, 7).photo, ''); assert.equal(person(w, 5).work, 'x');
+});
+test('a merge of a thousand people writes in a few blocks, and its undo too', async () => {
+  const [w, n] = await two(); for (let i = 20; i < 1300; i++) n.add('People', { id: i, name: 'ا', gender: 'm', father: 3 }); ok(w.call(A, 'whole')); const was = w.rows('People'); let calls = 0;
+  for (const s of w.tabs.values()) { const g = s.getRange; s.getRange = (...a) => { calls++; return g(...a); }; const d = s.deleteRows; s.deleteRows = (...a) => { calls++; return d(...a); }; }
+  assert.equal((await merged(w, n)).r.tree.people.length, 1293); assert.ok(calls < 60, `${calls} calls`); calls = 0; ok(w.call(A, 'undo', { change: ok(w.call(A, 'history'))[0].change })); assert.deepEqual(w.rows('People'), was); assert.equal(w.rows('Origins').length, 0); assert.ok(calls < 60, `${calls} calls`);
 });
