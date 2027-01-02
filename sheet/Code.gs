@@ -332,6 +332,29 @@ function limit_(t, key) {
 }
 function latin_(s) { return String(s).replace(/[٠-٩]/g, function (d) { return '٠١٢٣٤٥٦٧٨٩'.indexOf(d); }); }
 
+/**
+ * The first and last year each person can have been born in, as `least` and `last`: their own birth
+ * when it is known, otherwise what their ancestors' years allow. by: people by id. most: the limits.
+ */
+function bounds_(people, by, most) {
+  var rows = {}, set = {}; people.forEach(function (p) { rows[p.id] = p; });
+  var life = most.maxLife === null ? Infinity : most.maxLife, late = most.maxMotherAge === null ? Infinity : most.maxMotherAge;
+  /* The last year someone can have a child in. A father may die before the birth. */
+  var lastChild = function (x, isMother) { return isMother ? Math.min(x.died ? x.died[1] : Infinity, x.last + Math.min(late, life)) : Math.min(x.died ? x.died[1] : Infinity, x.last + life) + 1; };
+  var find = function (id) {
+    var p = by[id]; if (!p || set[id]) return p;
+    set[id] = true; p.least = p.born ? p.born[0] : -Infinity; p.last = p.born ? p.born[1] : Infinity; // set first: a loop typed in the sheet must not hang us
+    [[rows[id].father, false], [rows[id].mother, true]].forEach(function (x) {
+      var parent = find(x[0]); if (!parent || p.born) return;
+      p.least = Math.max(p.least, parent.least + (most.minParentAge || 0)); p.last = Math.min(p.last, lastChild(parent, x[1]));
+    });
+    if (!p.born && p.died) p.last = Math.min(p.last, p.died[1]);
+    return p;
+  };
+  people.forEach(function (p) { find(p.id); });
+  return lastChild;
+}
+
 /** Everything about the years that cannot be. Each has a key that holds the years too, so a change is judged only by what it adds. */
 function impossible_(t) {
   var list = {}, by = {}, now = new Date(Date.now() + 864e5).getUTCFullYear(), most = {};
@@ -347,6 +370,12 @@ function impossible_(t) {
     return a;
   };
   var agree = function (row, field, person) { var d = date_(row, field).differ; if (d) add('calendars_differ', person, field + row.id, d); };
+  var lastChild = bounds_(t.People, by, most), life = most.maxLife === null ? Infinity : most.maxLife;
+  /* Even at the most, x was younger than this at that time. more: years to allow after it. */
+  var under = function (x, then, years, more) { return Boolean(x && then && then[1] + (more || 0) - x.least < years); };
+  /* The same refusal, but when a birth was worked out from older generations it is the generations that are too close. */
+  var close = function (code, person, x, b, limit) { var made = !x.born; add(made ? 'generations_close' : code, person, [x.least], b, made ? old : limit); };
+  var old = most.minParentAge || 0;
   t.People.forEach(function (row) {
     agree(row, 'born', row.id); agree(row, 'died', row.id);
     var p = by[row.id], father = by[row.father], mother = by[row.mother];
@@ -361,19 +390,35 @@ function impossible_(t) {
     [father, mother].forEach(function (x) { if (x && p.born && x.born && p.born[1] <= x.born[0]) add('born_before_parent', p.id, p.born, x.born); });
     if (mother && before(mother.died, p.born)) add('born_after_mother', p.id, mother.died, p.born);
     if (father && father.died && before([0, father.died[1] + 1], p.born)) add('born_after_father', p.id, father.died, p.born);
+    /* The same without the child's birth: a parent who died too young, or before the other was old enough. A father may die before the birth. */
+    [father, mother].forEach(function (x) { if (x && (!p.born || !x.born) && under(x, p.born || p.died, old)) close('parent_too_young', p.id, x, p.born || p.died, old); });
+    if (under(father, father && father.died, old, 1)) close('parent_died_young', father.id, father, father.died, old);
+    if (under(mother, mother && mother.died, old)) close('parent_died_young', mother.id, mother, mother.died, old);
+    var young = father && mother && (under(father, mother.died, old) ? father : under(mother, father.died, old, 1) ? mother : null);
+    if (young) close('parents_apart', p.id, young, young === father ? mother.died : father.died, old);
+    /* And the other way: too long after an older generation for the people between to have filled the time. */
+    [father, mother].forEach(function (x) { if (x && !x.born && p.born && p.born[0] > lastChild(x, x === mother)) add('generations_far', p.id, [x.last], p.born); });
+    if (!p.born && p.died && p.died[0] > p.last + life) add('generations_far', p.id, [p.last], p.died);
   });
   t.Marriages.forEach(function (m) {
     agree(m, 'from', m.husband); agree(m, 'to', m.husband);
     var from = date_(m, 'from').years, to = date_(m, 'to').years;
     if (before(to, from)) add('marriage_ends_first', m.husband, to, from);
-    [by[m.husband], by[m.wife]].forEach(function (x) { var a = alive(x, from); if (a && most.minMarriageAge !== null && a.most < most.minMarriageAge) add('married_too_young', x.id, x.born, from, most.minMarriageAge); });
     [from, to].forEach(function (y) {
       if (y && y[0] > now) add('year_in_future', m.husband, y, m.wife);
       [by[m.husband], by[m.wife]].forEach(function (x) {
         if (before(y, x.born)) add('married_before_born', x.id, y, x.born);
         if (before(x.died, y)) add('married_after_died', x.id, y, x.died);
+        alive(x, y);
+        if (under(x, y, most.minMarriageAge || 0)) close('married_too_young', x.id, x, y, most.minMarriageAge);
+        if (!x.born && y && y[0] > x.last + life) add('generations_far', x.id, [x.last], y);
       });
     });
+    /* The same without a year for the marriage: both must have been old enough while both were alive. */
+    var h = by[m.husband], w = by[m.wife], ready = most.minMarriageAge || 0;
+    [h, w].forEach(function (x) { if (under(x, x.died, ready)) close('spouse_died_young', x.id, x, x.died, ready); });
+    var late = under(h, w.died, ready) ? h : under(w, h.died, ready) ? w : null;
+    if (late) close('spouses_apart', h.id, late, late === h ? w.died : h.died, ready);
   });
   return list;
 }
@@ -615,7 +660,7 @@ function makeStartPage() {
   var lines = ['شجرة العائلة: خطوات البدء',
     '١. من قائمة File (ملف) اختر Make a copy (إنشاء نسخة)، وسمِّ النسخة باسم عائلتك. أكمل الخطوات التالية في نسختك أنت، لا في هذا النموذج.',
     '٢. من قائمة «شجرة العائلة» أعلى الصفحة (تظهر بعد ثوانٍ من فتح الورقة) اختر «١. تجهيز الشجرة».',
-    '٣. سيطلب منك Google الإذن للبرنامج. قد تظهر صفحة حمراء عنوانها «Google hasn\'t verified this app»، وهذا متوقع لأن البرنامج نسختك الخاصة. تأكد أن البريد المكتوب فيها هو بريدك، ثم اضغط «Go to … (unsafe)» ووافق. إن لم تظهر الصفحة كاملة فاضغط Advanced أولًا. وإن لم يبدأ التجهيز بعد الموافقة فاختر الأمر نفسه مرة ثانية.',
+    '٣. سيطلب منك Google الإذن للبرنامج. قد تظهر صفحة حمراء عنوانها «Google hasn\'t verified this app»، وهذا متوقع لأن البرنامج نسختك الخاصة. تأكد أن البريد المكتوب فيها هو بريدك، ثم اضغط «Go to … (unsafe)». إن لم تظهر الصفحة كاملة فاضغط Advanced أولًا. في الصفحة التالية ضع علامة على «Select all» ليعمل البرنامج كاملًا، ثم وافق. وإن لم يبدأ التجهيز بعد الموافقة فاختر الأمر نفسه مرة ثانية.',
     '٤. من قائمة Extensions (الإضافات) افتح Apps Script.',
     '٥. اضغط Deploy ثم New deployment، واختر النوع Web app.',
     '٦. اجعل Execute as على Me، واجعل Who has access على Anyone، ثم اضغط Deploy. تبقى الورقة خاصة بك، والبرنامج لا يعطي البيانات إلا لمن تدعوهم.',
