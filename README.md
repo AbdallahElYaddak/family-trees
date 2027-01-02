@@ -29,6 +29,7 @@ node scripts/mutate-sheet.js  takes each check out of the sheet's script and see
 | `site/js/export.js` | PDF and printing |
 | `site/js/session.js` | Signing in, asking a tree's script, and the copy kept on the device |
 | `site/js/editor.js` | Forms, suggestions, members and history |
+| `site/js/crop.js` | Choosing the square of a picture that is kept |
 | `site/js/config.js` | The site's Google client |
 | `site/js/version.js` | The version of the sheet's script this site was made with. Raise it here and in `sheet/Code.gs` with every change to the script; a test checks it. An admin whose copy is older is told in «إدارة» |
 | `sheet/` | The script inside each admin's private sheet, and the permissions it asks for |
@@ -45,7 +46,19 @@ node scripts/mutate-sheet.js  takes each check out of the sheet's script and see
 - It asks the admin for that one sheet, not for their Drive.
 - The copy on a device is erased on signing out, when someone else signs in, or when the
   sheet says the person is no longer invited.
+- Photos are in the same private sheet. The script gives one only to people who may read the tree,
+  and one that is not in the tree, suggested or replaced, only to an admin. They are not kept on the device.
 - `public` in the Settings tab: `yes` lets anyone with the link read the tree.
+
+## Photos
+
+Each person can have one portrait. The browser cuts out the chosen square, makes it small
+enough for one cell (under 48,000 characters) and sends a new JPEG, without what the camera
+wrote in the file, such as the place. It goes in the `Photos` tab under a new number, and the
+person's `photo` column holds that number. A replaced or removed picture stays in the tab, so
+that the change can be undone; to remove one for good, delete its row in the `Photos` tab.
+A declined suggestion's picture is deleted. A tree from before photos gets the column and the
+tab with its first photo.
 
 ## Years
 

@@ -30,8 +30,9 @@ export function world({ code = CODE, answers = ['سالم', 'التجريبي'],
     const d = [], self = { d, getName: () => name, clear() { d.length = 0; return self; }, getLastRow: () => d.length, setFrozenRows() {}, setColumnWidth() {}, setRightToLeft: () => self,
       setName(n) { tabs.delete(name); name = n; tabs.set(n, self); return self; }, deleteRow(r) { d.splice(r - 1, 1); },
       getRange: (r, c, h, w) => { const range = {
+        getValues: () => { if (name === 'Photos') self.read = Math.max(self.read || 0, h * w); return range.getDisplayValues(); },
         getDisplayValues: () => Array.from({ length: h }, (_, i) => Array.from({ length: w }, (_, j) => String((d[r - 1 + i] || [])[c - 1 + j] ?? ''))),
-        setValues(v) { v.forEach((row, i) => row.forEach((x, j) => { const y = r - 1 + i; while (d.length <= y) d.push([]); d[y][c - 1 + j] = stored(String(x)); })); return range; },
+        setValues(v) { if (v.some(row => row.some(x => String(x).length > 50000))) throw new Error('a cell holds 50,000 characters'); v.forEach((row, i) => row.forEach((x, j) => { const y = r - 1 + i; while (d.length <= y) d.push([]); d[y][c - 1 + j] = stored(String(x)); })); return range; },
         setFontWeight: () => range, setWrap: () => range, setFontSize: () => range }; return range; } };
     return self;
   };
@@ -47,7 +48,7 @@ export function world({ code = CODE, answers = ['سالم', 'التجريبي'],
     HtmlService: { createHtmlOutput: html => { const page = { html, setWidth: () => page, setHeight: () => page }; return page; } },
     UrlFetchApp: { fetch: u => { if (u !== 'https://www.googleapis.com/oauth2/v3/certs') throw new Error('unexpected address'); fetches++; return { getContentText: () => JSON.stringify(KEYS) }; } },
     CacheService: { getScriptCache: () => ({ get: k => cache.get(k) ?? null, put: (k, v) => cache.set(k, v) }) },
-    Utilities: { DigestAlgorithm: { SHA_256: 1 }, computeDigest: (_, s) => [...new Int8Array(crypto.createHash('sha256').update(s, 'utf8').digest())],
+    Utilities: { DigestAlgorithm: { SHA_256: 1 }, getUuid: () => crypto.randomUUID(), computeDigest: (_, s) => [...new Int8Array(crypto.createHash('sha256').update(s, 'utf8').digest())],
       base64DecodeWebSafe: s => { if (!/^[\w-]*={0,2}$/.test(s)) throw new Error('bad base64'); return [...new Int8Array(Buffer.from(s, 'base64url'))]; },
       newBlob: b => ({ getDataAsString: () => Buffer.from(Int8Array.from(b).buffer).toString('utf8') }) },
     LockService: { getScriptLock: () => ({ tryLock: () => { locks++; return true; }, releaseLock() { locks--; } }) },

@@ -40,6 +40,8 @@ export function createSession(tree, { signIn }) {
     email: () => claims(token()).email || '',
     /** Asks the script, signing in first when needed. */
     async call(action, more) { if (!token()) await signIn(); return ask(action, more, token()); },
+    /** One picture, as text. Never asks anyone to sign in: a profile is readable without it. */
+    async photo(id) { return (await ask('photo', { photo: id }, token())).picture; },
     /** The tree as it is now. Without a sign-in this answers only for a public tree. */
     async refresh() {
       const sent = token();

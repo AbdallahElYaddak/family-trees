@@ -13,14 +13,17 @@ var CLIENT_ID = '340659361453-a55plffcoe6ltgh1ve5hl60r4gouv679.apps.googleuserco
 var SITE = 'https://abdallahelyaddak.github.io/family-trees/';
 
 /* Raised with every change to this file, together with site/js/version.js: the site tells an admin whose copy is older. */
-var VERSION = 2;
+var VERSION = 3;
 
-/* Each tab and its columns. The first column is the row's key, except in Suggestions and History, which only grow. */
+/* Each tab and its columns. The first column is the row's key, except in Suggestions and History, which only grow.
+   A person's photo is the number of a picture in Photos. A picture is never changed: a new one gets a new number, so an undo can
+   bring the old one back. Photos is large, so it is never read whole. */
 var TABS = {
-  People: ['id', 'name', 'surname', 'gender', 'father', 'mother', 'born', 'bornHijri', 'died', 'diedHijri', 'place', 'work', 'bio', 'unsure', 'hint'],
+  People: ['id', 'name', 'surname', 'gender', 'father', 'mother', 'born', 'bornHijri', 'died', 'diedHijri', 'place', 'work', 'bio', 'unsure', 'hint', 'photo'],
   Marriages: ['id', 'husband', 'wife', 'from', 'fromHijri', 'to', 'toHijri', 'note'],
   Members: ['email', 'role'],
   Settings: ['key', 'value', 'note'],
+  Photos: ['id', 'person', 'when', 'by', 'picture'],
   Suggestions: ['id', 'when', 'by', 'op', 'status', 'decidedBy', 'decidedAt'],
   History: ['change', 'when', 'by', 'what', 'tab', 'key', 'before', 'after', 'undone']
 };
@@ -35,12 +38,13 @@ var UNLIKELY = { maxLife: 120, minMarriageAge: 10, minParentAge: 12, maxMotherAg
 var NOTES = { title: 'عنوان الشجرة', family: 'اسم العائلة', root: 'رقم الجد الأكبر. يغيره الموقع', public: 'yes: يرى الشجرة كل من لديه الرابط. no: المدعوون فقط', calendar: 'التقويم الذي يظهر أولًا في الموقع: م أو هـ', address: 'عنوان الربط. يكتبه الأمر «٢. ربط الموقع»',
   maxLife: 'أقصى عمر بالسنوات. اتركه فارغًا لإلغاء هذا الحد', minMarriageAge: 'أقل عمر عند الزواج. اتركه فارغًا لإلغاء هذا الحد',
   minParentAge: 'أقل عمر للأب أو الأم عند ميلاد ابن أو ابنة. اتركه فارغًا لإلغاء هذا الحد', maxMotherAge: 'أقصى عمر للأم عند ميلاد ابن أو ابنة. اتركه فارغًا لإلغاء هذا الحد' };
-var LIMITS = { bio: 5000, other: 200, waiting: 50 };
+var LIMITS = { bio: 5000, other: 200, waiting: 50, picture: 48000 }; // a cell holds 50,000 characters
 
 /* ---------- entry points ---------- */
 
 var ACTIONS = {
   tree: { role: 'reader', run: function (req, who) { return view_(load_(), who); } },
+  photo: { role: 'reader', run: photo_ },
   suggest: { role: 'member', run: suggest_ },
   change: { role: 'admin', run: change_ },
   suggestions: { role: 'admin', run: suggestions_ },
@@ -157,7 +161,7 @@ function deployment_(address) {
 function view_(t, who) {
   var full = function (fields) { return function (r) { var o = {}; fields.forEach(function (f) { if (r[f] !== '') o[f] = r[f]; }); return o; }; };
   var s = {}; t.Settings.forEach(function (r) { s[r.key] = r.value; });
-  var out = { title: s.title, family: s.family, root: s.root, role: who.role, calendar: /ه/.test(s.calendar || '') ? 'h' : 'g',
+  var out = { photos: true, title: s.title, family: s.family, root: s.root, role: who.role, calendar: /ه/.test(s.calendar || '') ? 'h' : 'g',
     people: t.People.map(full(TABS.People)), marriages: t.Marriages.map(full(TABS.Marriages)) };
   if (who.role === 'admin') out.waiting = waiting_().length;
   return out;
@@ -437,7 +441,7 @@ function apply_(puts, t, who, what) {
   var undoing = puts.some(function (p) { return Object.prototype.hasOwnProperty.call(p, 'expect'); }), known = undoing ? null : impossible_(t);
   var steps = puts.map(function (p) {
     var old = find_(t, p.tab, p.key), before = old ? copy_(old) : null;
-    if (Object.prototype.hasOwnProperty.call(p, 'expect') && pack_(p.tab, before) !== p.expect) throw fail_('changed_meanwhile', p.key);
+    if (Object.prototype.hasOwnProperty.call(p, 'expect') && pack_(p.tab, before) !== (p.expect && pack_(p.tab, JSON.parse(p.expect)))) throw fail_('changed_meanwhile', p.key);
     if (!p.row) t[p.tab] = t[p.tab].filter(function (r) { return r !== old; });
     else if (old) TABS[p.tab].forEach(function (f) { old[f] = p.row[f]; });
     else { var fresh = copy_(p.row); t[p.tab].push(fresh); old = fresh; }
@@ -458,8 +462,8 @@ function apply_(puts, t, who, what) {
 
 function change_(req, who) {
   return locked_(function () {
-    var t = load_(), op = req.op || {};
-    apply_(plan_(op, t), t, who, op.kind === 'add' ? 'add' : op.kind);
+    var op = req.op || {};
+    withPhoto_(op, who, function () { var t = load_(); apply_(plan_(op, t), t, who, op.kind === 'add' ? 'add' : op.kind); });
     return { tree: view_(load_(), who) };
   });
 }
@@ -470,17 +474,19 @@ function waiting_() { return rows_('Suggestions').filter(function (s) { return s
 
 function suggest_(req, who) {
   return locked_(function () {
-    var op = req.op || {}, t = load_();
+    var op = req.op || {};
     if (op.kind !== 'edit' && op.kind !== 'add') throw fail_('not_allowed');
     if (waiting_().filter(function (s) { return s.by === who.email; }).length >= LIMITS.waiting) throw fail_('too_many');
-    apply_dry_(plan_(op, t), t);
-    /* Only the parts plan_ reads are kept. */
-    var keep = {}; ['kind', 'person', 'relation', 'of', 'other', 'existing', 'from', 'fromHijri'].forEach(function (k) { if (op[k]) keep[k] = short_(op[k]); });
-    if (op.changes) keep.changes = clean_(op.changes, EDITABLE);
-    if (op.kind === 'edit') keep.before = clean_(op.before, EDITABLE, true);
-    var id = String(rows_('Suggestions').reduce(function (m, r) { return Math.max(m, Number(r.id) || 0); }, 0) + 1);
-    append_('Suggestions', { id: id, when: new Date().toISOString(), by: who.email, op: JSON.stringify(keep), status: 'waiting', decidedBy: '', decidedAt: '' });
-    return { suggestion: id };
+    return withPhoto_(op, who, function () {
+      var t = load_(); apply_dry_(plan_(op, t), t);
+      /* Only the parts plan_ reads are kept. */
+      var keep = {}; ['kind', 'person', 'relation', 'of', 'other', 'existing', 'from', 'fromHijri'].forEach(function (k) { if (op[k]) keep[k] = short_(op[k]); });
+      if (op.changes) keep.changes = clean_(op.changes, EDITABLE);
+      if (op.kind === 'edit') keep.before = clean_(op.before, EDITABLE, true);
+      var id = String(rows_('Suggestions').reduce(function (m, r) { return Math.max(m, Number(r.id) || 0); }, 0) + 1);
+      append_('Suggestions', { id: id, when: new Date().toISOString(), by: who.email, op: JSON.stringify(keep), status: 'waiting', decidedBy: '', decidedAt: '' });
+      return { suggestion: id };
+    });
   });
 }
 function apply_dry_(puts, t) {
@@ -511,11 +517,49 @@ function decide_(req, who) {
       var t = load_(), op = JSON.parse(s.op);
       if (op.kind === 'edit') op.before = req.now || {}; // what the admin was looking at when approving
       apply_(plan_(op, t), t, who, 'suggestion ' + s.id + ' by ' + s.by);
-    }
+    } else dropPhoto_((JSON.parse(s.op).changes || {}).photo); // declined: nobody will need it
     s.status = req.approve === true ? 'approved' : 'declined'; s.decidedBy = who.email; s.decidedAt = new Date().toISOString();
     write_('Suggestions', s.row_, s);
     return { tree: view_(load_(), who) };
   });
+}
+
+/* ---------- photos ---------- */
+
+/**
+ * Runs fn with the change's new picture already stored and its number in the change instead. Nothing stays behind
+ * when fn refuses. A change may bring a picture or remove one, never name one that is already here.
+ */
+function withPhoto_(op, who, fn) {
+  var c = op.changes, given = c && Object.prototype.hasOwnProperty.call(c, 'photo') ? String(c.photo) : '';
+  if (!given) return fn();
+  if (op.kind !== 'edit' || given.length > LIMITS.picture || !/^data:image[/]jpeg;base64,[/]9j[/][A-Za-z0-9+/]+={0,2}$/.test(given)) throw fail_('bad_photo');
+  rows_('People'); // the last column may be taken by something else: then this refuses before anything is written
+  sheet_('People').getRange(1, TABS.People.length, 1, 1).setValues([['photo']]); // trees from before photos have no such heading
+  if (!sheet_('Photos')) makeTab_('Photos');
+  else if (sheet_('Photos').getRange(1, 1, 1, TABS.Photos.length).getDisplayValues()[0].join() !== TABS.Photos.join()) throw fail_('wrong_columns', undefined, 'Photos'); // a tab of the admin's own
+  c.photo = Utilities.getUuid();
+  append_('Photos', { id: c.photo, person: short_(op.person), when: new Date().toISOString(), by: who.email, picture: given });
+  try { return fn(); } catch (e) { dropPhoto_(c.photo); throw e; }
+}
+
+/** The row of a picture, or 0. */
+function photoRow_(id) {
+  var s = sheet_('Photos'), n = s ? s.getLastRow() - 1 : 0;
+  if (!id || n < 1) return 0;
+  var at = s.getRange(2, 1, n, 1).getValues().map(function (r) { return String(r[0]); }).indexOf(id);
+  return at < 0 ? 0 : at + 2;
+}
+function dropPhoto_(id) { var r = photoRow_(id); if (r) sheet_('Photos').deleteRow(r); }
+
+/** One picture. Only an admin sees one that is not in the tree: suggested, or replaced. */
+function photo_(req, who) {
+  var id = String(req.photo || '');
+  if (who.role !== 'admin' && !rows_('People').some(function (p) { return p.photo === id; })) throw fail_('no_photo');
+  var r = photoRow_(id); if (!r) throw fail_('no_photo');
+  var found = sheet_('Photos').getRange(r, 1, 1, TABS.Photos.length).getValues()[0];
+  if (String(found[0]) !== id) throw fail_('busy'); // a row above it was removed just now
+  return { photo: id, picture: String(found[4]) };
 }
 
 /* ---------- members ---------- */
@@ -589,6 +633,8 @@ function rows_(tab) {
   if (!s) throw fail_('not_set_up');
   /* The columns are read by their place, so a moved or older one must stop us before anything is read or written. */
   var all = s.getRange(1, 1, Math.max(1, s.getLastRow()), f.length).getDisplayValues(), head = all.shift();
+  /* A tree from before photos: an empty last column is as good as one with its heading. */
+  if (tab === 'People' && all.concat([head]).every(function (r) { return r[f.length - 1] === ''; })) head[f.length - 1] = 'photo';
   if (f.some(function (name, c) { return String(head[c]).trim() !== name; })) throw fail_('wrong_columns', undefined, tab);
   return all.map(function (r, i) {
     var o = { row_: i + 2 }; f.forEach(function (name, c) { o[name] = String(r[c]); }); return o;
@@ -598,7 +644,7 @@ function load_() { var t = {}; KEPT.forEach(function (tab) { t[tab] = rows_(tab)
 function find_(t, tab, key) { var k = TABS[tab][0]; return t[tab].filter(function (r) { return r[k] === String(key); })[0]; }
 function setting_(key) { var r = rows_('Settings').filter(function (s) { return s.key === key; })[0]; return r ? r.value.trim() : ''; }
 function copy_(o) { return JSON.parse(JSON.stringify(o)); }
-function pack_(tab, row) { if (!row) return ''; var o = {}; TABS[tab].forEach(function (f) { o[f] = row[f]; }); return JSON.stringify(o); }
+function pack_(tab, row) { if (!row) return ''; var o = {}; TABS[tab].forEach(function (f) { o[f] = row[f] === undefined ? '' : row[f]; }); return JSON.stringify(o); } // a row kept before a column was added lacks it
 
 /** Ids are never used twice: history still names people who were deleted. */
 function nextId_(t, tab) {
@@ -631,16 +677,18 @@ function ask_(title, text) {
 }
 function tell_(text) { SpreadsheetApp.getUi().alert(text); }
 
+function makeTab_(n) {
+  var book = SpreadsheetApp.getActiveSpreadsheet(), s = book.insertSheet(n, book.getSheets().length);
+  s.getRange(1, 1, 1, TABS[n].length).setValues([TABS[n]]).setFontWeight('bold'); s.setFrozenRows(1);
+}
+
 /** Makes the tabs and the first ancestor. Does nothing in a sheet that already has a tree. */
 function setup() {
   var book = SpreadsheetApp.getActiveSpreadsheet(), tabs = Object.keys(TABS);
   if (tabs.some(function (n) { return book.getSheetByName(n); })) return tell_('هذه الورقة مجهزة من قبل، ولم يتغير فيها شيء.');
   var name = ask_('تجهيز الشجرة', 'الاسم الأول للجد الأكبر، مثل: سالم'); if (!name) return;
   var family = ask_('تجهيز الشجرة', 'اسم العائلة، مثل: التجريبي'); if (!family) return;
-  tabs.forEach(function (n) {
-    var s = book.insertSheet(n, book.getSheets().length);
-    s.getRange(1, 1, 1, TABS[n].length).setValues([TABS[n]]).setFontWeight('bold'); s.setFrozenRows(1);
-  });
+  tabs.forEach(makeTab_);
   [['title', 'شجرة عائلة ' + family], ['family', family], ['root', '1'], ['public', 'no'], ['calendar', 'م'], ['address', '']]
     .concat(Object.keys(UNLIKELY).map(function (k) { return [k, UNLIKELY[k]]; })).forEach(function (r) { append_('Settings', { key: r[0], value: r[1], note: NOTES[r[0]] }); });
   append_('People', { id: '1', name: name.slice(0, LIMITS.other), gender: 'm' });

@@ -1,7 +1,8 @@
 // Forms for changing the tree, and the admin's lists: suggestions, members and history.
 import { el, button } from './dom.js';
-import { fullName } from './profile.js';
+import { fullName, safePicture } from './profile.js';
 import { DATES, convert } from './dates.js';
+import { cropBox } from './crop.js';
 import { t, whole } from './text.js';
 
 const TEXT = ['name', 'surname', 'born', 'bornHijri', 'died', 'diedHijri', 'place', 'work', 'bio', 'hint'];
@@ -14,9 +15,9 @@ export function editOp(p, values) {
 
 /**
  * dialog, body: the box. family(): the tree now. role(): 'admin' or 'member'. call(action, more): asks the script.
- * done(tree): shows a new tree. link: the tree's address, to send to relatives.
+ * photos(): whether the tree's script knows photos. picture(id): a promise of one. done(tree): shows a new tree. link: the tree's address, to send to relatives.
  */
-export function createEditor({ dialog, body, family, role, call, done, say, link, outdated }) {
+export function createEditor({ dialog, body, family, role, call, done, say, link, outdated, photos, picture }) {
   const suggesting = () => role() !== 'admin';
   const nameOf = id => { const p = family().get(id); return p ? fullName(family(), p) : `${t.number} ${id}`; };
 
@@ -122,6 +123,22 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
     }));
   }
 
+  /** Chooses a picture, and the square of it that is kept. */
+  function photo(p) {
+    const file = el('input'), place = el('div'), error = alertLine(), before = { photo: p.photo || '' }; let crop = null, turn = 0;
+    const change = value => send({ kind: 'edit', person: p.id, changes: { photo: value }, before });
+    file.type = 'file'; file.accept = 'image/*'; file.hidden = true;
+    file.onchange = async () => {
+      const f = file.files[0], n = ++turn; file.value = ''; if (!f) return; error.textContent = '';
+      try { const c = await cropBox(f); if (n !== turn) return; crop = c; place.replaceChildren(c.box); } catch (e) { if (!e.code) console.error(e); if (n === turn) error.textContent = t.refused(e, nameOf); }
+    };
+    const row = el('div', 'acts'); row.append(button(t.choosePhoto, '', () => file.click()));
+    if (p.photo) { const b = button(t.removePhoto, '', () => run(b, error, () => change(''))); row.append(b); }
+    open(`${photoWord(p)}: ${nameOf(p.id)}`, ...(suggesting() ? [el('p', 'quiet', t.suggestNote)] : []), row, error, file,
+      form(suggesting() ? t.sendSuggestion : t.save, [place], () => { if (!crop) throw Object.assign(new Error(), { code: 'choose_photo' }); return change(crop.result()); }));
+  }
+  const photoWord = p => suggesting() ? t.suggestPhoto : p.photo ? t.changePhoto : t.addPhoto;
+
   function remove(p) { open(`${t.remove}: ${nameOf(p.id)}`, el('p', '', t.removeNote), form(t.remove, [], () => send({ kind: 'delete', person: p.id }))); }
 
   /** m may be a couple known only from their children: then it has no number, and is recorded now. */
@@ -142,18 +159,26 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
   /** The buttons a profile gets. */
   function actions(p) {
     if (!role()) return [];
-    if (suggesting()) return [button(t.suggestEdit, '', () => edit(p)), button(t.suggestAdd, '', () => add(p))];
-    return [button(t.edit, '', () => edit(p)), button(t.add, '', () => add(p)), ...(family().children(p.id).length || p.id === family().root.id ? [] : [button(t.remove, '', () => remove(p))])];
+    const own = photos() ? [button(photoWord(p), '', () => photo(p))] : [];
+    if (suggesting()) return [button(t.suggestEdit, '', () => edit(p)), button(t.suggestAdd, '', () => add(p)), ...own];
+    return [button(t.edit, '', () => edit(p)), button(t.add, '', () => add(p)), ...own, ...(family().children(p.id).length || p.id === family().root.id ? [] : [button(t.remove, '', () => remove(p))])];
   }
 
   /* ---------- the admin's lists ---------- */
 
   const show = (k, v) => v === '' || v === undefined ? t.empty : k === 'gender' ? { m: t.man, f: t.woman }[v] || v : k === 'unsure' ? t.yes : /^(father|mother|husband|wife|root|other|existing)$/.test(k) ? nameOf(v) : k === 'role' ? t.roles[v] || v : v;
+  /** A picture in a list. later: only when asked, because a long list would ask for them all. */
+  function shownPicture(id, later) {
+    const s = el('span', 'shown'); if (!id) { s.textContent = t.empty; return s; }
+    const load = () => { s.textContent = t.loading; picture(id).then(src => { const i = el('img'); i.src = safePicture(src); i.alt = t.field.photo; s.replaceChildren(i); }, e => { s.textContent = t.refused(e, nameOf); }); };
+    if (later) s.append(button(t.showPhoto, '', load)); else load(); return s;
+  }
   /** One line for each thing that differs: its name, the old value and the new one. */
-  function differences(before, after) {
+  function differences(before, after, later) {
     const d = el('dl', 'diff');
     for (const k of new Set([...Object.keys(before || {}), ...Object.keys(after || {})])) {
       const a = before?.[k] ?? '', b = after?.[k] ?? ''; if (k === 'id' || k === 'key' || k === 'email' || a === b) continue;
+      if (k === 'photo') { const dd = el('dd', 'pictures'); if (before) dd.append(shownPicture(a, later)); if (after) dd.append(before ? ' ← ' : '', shownPicture(b, later)); d.append(el('dt', '', t.field.photo), dd); continue; }
       const dd = el('dd'); if (before) dd.append(el('del', '', show(k, a))); if (after) dd.append(before ? ' ← ' : '', el('ins', '', show(k, b))); d.append(el('dt', '', t.field[k] || t[k] || k), dd);
     }
     return d;
@@ -208,7 +233,7 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
       const c = el('article', 'card'), [what, n] = h.what.split(' '), foot = el('div', 'foot');
       c.append(el('h3', '', `${h.change}. ${t.changes[what] || what}${what === 'undo' ? ` ${n}` : ''}`), el('p', 'quiet', `${whole(h.by)} · ${whole(date(h.when))}`));
       if (what === 'suggestion') c.append(el('p', 'quiet', t.suggestedBy(h.what.split(' by ')[1])));
-      for (const r of h.rows) { const x = r.after || r.before; c.append(el('p', '', r.tab === 'People' ? x.name : r.tab === 'Members' ? x.email : r.tab === 'Marriages' ? t.marriage : t.firstAncestor), differences(r.before, r.after)); }
+      for (const r of h.rows) { const x = r.after || r.before; c.append(el('p', '', r.tab === 'People' ? x.name : r.tab === 'Members' ? x.email : r.tab === 'Marriages' ? t.marriage : t.firstAncestor), differences(r.before, r.after, true)); }
       if (h.undone) c.append(el('p', 'quiet', t.undoneBy(h.undone)));
       else if (h.newer) c.append(el('p', 'quiet', t.newerChange(h.newer)));
       else foot.append(button(t.undo, '', e => run(e.target, error, async () => { const r = await call('undo', { change: h.change }); done(r.tree); box.textContent = ''; history(r.history, box, error); say(t.undoDone); })));
