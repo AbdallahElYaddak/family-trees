@@ -9,7 +9,7 @@ import { createPicker } from './picker.js';
 import { readList, writeList, wholeLink } from './contact.js';
 import { t, whole } from './text.js';
 
-const TEXT = ['name', 'surname', 'nickname', 'born', 'bornHijri', 'died', 'diedHijri', 'place', 'work', 'phones', 'links', 'bio', 'hint'];
+const TEXT = ['name', 'surname', 'nickname', 'drawAs', 'born', 'bornHijri', 'died', 'diedHijri', 'place', 'work', 'phones', 'links', 'bio', 'hint'];
 /** Only what was really changed, and what it replaces. Null when nothing was. */
 export function editOp(p, values) {
   const changes = {}, before = {};
@@ -19,9 +19,9 @@ export function editOp(p, values) {
 
 /**
  * dialog, body: the box. family(): the tree now. role(): 'admin' or 'member'. call(action, more): asks the script.
- * tree: its code. cloning(): '' when copying is not allowed, 'photos' when pictures are copied too. photos(), contact(): whether the tree's script knows photos, and nicknames, phones and links. clonePhones(): whether a copy has the phones. picture(id): a promise of one. done(tree): shows a new tree. link: the tree's address, to send to relatives.
+ * tree: its code. cloning(): '' when copying is not allowed, 'photos' when pictures are copied too. photos(), contact(), drawAs(): whether the tree's script knows photos; nicknames, phones and links; and which name is drawn. clonePhones(): whether a copy has the phones. picture(id): a promise of one. done(tree): shows a new tree. link: the tree's address, to send to relatives.
  */
-export function createEditor({ dialog, body, family, role, call, done, say, link, outdated, photos, contact, picture, tree, cloning, clonePhones }) {
+export function createEditor({ dialog, body, family, role, call, done, say, link, outdated, photos, contact, drawAs, picture, tree, cloning, clonePhones }) {
   const suggesting = () => role() !== 'admin';
   const nameOf = id => { const p = family().get(id); return p ? fullName(family(), p) : `${t.number} ${id}`; };
 
@@ -91,15 +91,24 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
 
   const gender = value => choice('gender', t.field.gender, [['', t.choose], ['m', t.man], ['f', t.woman]], value);
 
+  /** The nickname, and once there is one, which name the tree shows. */
+  function nickname(p = {}) {
+    if (!contact()) return []; const n = field('nickname', p.nickname); if (!drawAs()) return [n];
+    const c = choice('drawAs', t.field.drawAs, [['', t.field.nickname], ['name', t.realName]], p.drawAs === 'name' ? 'name' : ''), i = n.querySelector('input'), see = () => { c.hidden = !i.value.trim(); };
+    i.addEventListener('input', see); see(); return [n, c];
+  }
+  /** Without a nickname there is nothing to choose between. */
+  const named = v => { if ('drawAs' in v && !v.nickname.trim()) v.drawAs = ''; return v; };
+
   function edit(p) {
     const part = el('div', 'fields'), not = x => x.id !== p.id;
-    part.append(field('name', p.name), field('surname', p.surname), ...(contact() ? [field('nickname', p.nickname)] : []), gender(p.gender || ''), dateField('born', p), dateField('died', p), field('place', p.place), field('work', p.work),
+    part.append(field('name', p.name), field('surname', p.surname), ...nickname(p), gender(p.gender || ''), dateField('born', p), dateField('died', p), field('place', p.place), field('work', p.work),
       ...(contact() ? [several('phones', p.phones), several('links', p.links)] : []), field('bio', p.bio), picker('father', t.father, p.father, x => not(x) && x.gender !== 'f'), picker('mother', t.mother, p.mother, x => not(x) && x.gender !== 'm'),
       tick('unsure', t.unsure, Boolean(p.unsure)), field('hint', p.hint));
     open(`${suggesting() ? t.suggestEdit : t.edit}: ${nameOf(p.id)}`, ...(suggesting() ? [el('p', 'quiet', t.suggestNote)] : []),
       form(suggesting() ? t.sendSuggestion : t.save, [part], v => {
         v.unsure = v.unsure ? (p.unsure || 'yes') : '';
-        const op = editOp(p, v); if (!op) throw Object.assign(new Error(), { code: 'nothing_to_change' });
+        const op = editOp(p, named(v)); if (!op) throw Object.assign(new Error(), { code: 'nothing_to_change' });
         return send(op);
       }));
   }
@@ -110,7 +119,7 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
     const spouse = p.gender === 'f' ? t.husband : t.wife, other = p.gender === 'f' ? 'm' : 'f';
     const kinds = [['son', t.sonOf], ['daughter', t.daughterOf], ['spouse', spouse], ...(p.father ? [] : [['father', t.father]]), ...(p.mother ? [] : [['mother', t.mother]])];
     const part = el('div', 'fields'), which = choice('kind', t.relation, kinds, 'son'), more = el('div', 'fields wide');
-    const fresh = () => ['name', 'surname', ...(contact() ? ['nickname'] : []), 'born', 'died', 'place', 'work', ...(contact() ? ['phones', 'links'] : []), 'bio'].map(k => DATES[k] ? dateField(k) : k === 'phones' || k === 'links' ? several(k) : field(k));
+    const fresh = () => ['name', 'surname', 'nickname', 'born', 'died', 'place', 'work', ...(contact() ? ['phones', 'links'] : []), 'bio'].flatMap(k => k === 'nickname' ? nickname() : DATES[k] ? dateField(k) : k === 'phones' || k === 'links' ? several(k) : field(k));
     const fill = () => {
       const kind = which.querySelector('select').value, child = kind === 'son' || kind === 'daughter'; more.textContent = '';
       if (child) {
@@ -126,7 +135,7 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
       const child = v.kind === 'son' || v.kind === 'daughter', op = { kind: 'add', of: p.id, relation: child ? 'child' : v.kind === 'spouse' ? 'spouse' : 'parent' };
       if (child && v.other) op.other = v.other; for (const k of ['from', 'fromHijri']) if (v[k]?.trim()) op[k] = v[k].trim();
       if (v.how === 'old') { if (!v.existing) throw Object.assign(new Error(), { code: 'choose_person' }); op.existing = v.existing; }
-      else { op.changes = { gender: v.kind === 'son' || v.kind === 'father' ? 'm' : v.kind === 'spouse' ? other : 'f' }; for (const k of TEXT) if (v[k]?.trim()) op.changes[k] = v[k].trim(); }
+      else { named(v); op.changes = { gender: v.kind === 'son' || v.kind === 'father' ? 'm' : v.kind === 'spouse' ? other : 'f' }; for (const k of TEXT) if (v[k]?.trim()) op.changes[k] = v[k].trim(); }
       return send(op);
     }));
   }
@@ -177,7 +186,7 @@ export function createEditor({ dialog, body, family, role, call, done, say, link
 
   /* ---------- the admin's lists ---------- */
 
-  const show = (k, v, nameOf_ = nameOf) => v === '' || v === undefined ? t.empty : k === 'gender' ? { m: t.man, f: t.woman }[v] || v : k === 'unsure' ? t.yes : /^(father|mother|husband|wife|root|other|existing)$/.test(k) ? nameOf_(v) : k === 'role' ? t.roles[v] || v : k === 'phones' || k === 'links' ? readList(v).map(x => `\u2066${x.value}\u2069${x.label ? ` (${x.label})` : ''}`).join('\n') : v;
+  const show = (k, v, nameOf_ = nameOf) => k === 'drawAs' ? v === 'name' ? t.realName : t.field.nickname : v === '' || v === undefined ? t.empty : k === 'gender' ? { m: t.man, f: t.woman }[v] || v : k === 'unsure' ? t.yes : /^(father|mother|husband|wife|root|other|existing)$/.test(k) ? nameOf_(v) : k === 'role' ? t.roles[v] || v : k === 'phones' || k === 'links' ? readList(v).map(x => `\u2066${x.value}\u2069${x.label ? ` (${x.label})` : ''}`).join('\n') : v;
   /** A picture in a list. later: only when asked, because a long list would ask for them all. */
   function shownPicture(id, later, from = picture) {
     const s = el('span', 'shown'); if (!id) { s.textContent = t.empty; return s; }

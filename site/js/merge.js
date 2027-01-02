@@ -8,7 +8,7 @@ import { readList, writeList, fits } from './contact.js';
 
 const PLAIN = ['name', 'surname', 'nickname', 'gender', 'place', 'work', 'bio', 'photo'], LISTS = { phones: 5, links: 10 }, SIDES = ['father', 'mother'];
 /** Values that only make sense together. */
-const TOGETHER = { born: ['born', 'bornHijri'], died: ['died', 'diedHijri'], unsure: ['unsure', 'hint'], from: ['from', 'fromHijri'], to: ['to', 'toHijri'] };
+const TOGETHER = { born: ['born', 'bornHijri'], died: ['died', 'diedHijri'], unsure: ['unsure', 'hint'], drawAs: ['drawAs'], from: ['from', 'fromHijri'], to: ['to', 'toHijri'] };
 const val = (o, k) => String(o?.[k] ?? '').trim();
 const byId = tree => new Map(tree.people.map(p => [p.id, p]));
 export const fresh = id => `new:${id}`;
@@ -74,8 +74,8 @@ function compare(m, o, plain, together) {
   for (const k of together) {
     const two = TOGETHER[k], a = two.map(x => val(m, x)), b = two.map(x => val(o, x)); if (!b.some(Boolean) || b.every((x, i) => !x || x === a[i])) continue;
     const whole = Object.fromEntries(two.map((x, i) => [x, b[i]]).filter(([, v], i) => v !== a[i]));
-    /* "Not certain" is a doubt, not a detail: a name this tree is sure of is not made doubtful without asking. */
-    put(k !== 'unsure' && a.every((x, i) => !x || x === b[i]) ? adds : differs, k, whole);
+    /* "Not certain" is a doubt, not a detail: a name this tree is sure of is not made doubtful without asking. And an empty drawAs is a choice too: the nickname. */
+    put(k !== 'unsure' && k !== 'drawAs' && a.every((x, i) => !x || x === b[i]) ? adds : differs, k, whole);
   }
   return { adds, differs };
 }
@@ -99,7 +99,7 @@ export function proposals(mine, other, pairs) {
 
   const item = (list, kind, of, x) => list.push({ id: `${kind} ${of} ${x.key}`, kind, of, ...x });
   for (const [oid, mid] of pairs) {
-    const o = b.people.get(oid), m = a.people.get(mid), { adds, differs } = compare(m, o, PLAIN, ['born', 'died', 'unsure']);
+    const o = b.people.get(oid), m = a.people.get(mid), { adds, differs } = compare(m, o, PLAIN, ['born', 'died', 'unsure', 'drawAs']);
     for (const [k, most] of Object.entries(LISTS)) {
       const have = readList(m[k]), keys = new Set(have.map(x => contactKey(k, x))), more = readable(k, o[k]).filter(x => !keys.has(contactKey(k, x))).slice(0, Math.max(0, most - have.length));
       if (more.length) adds.push({ key: k, changes: { [k]: writeList([...have, ...more]) }, before: { [k]: String(m[k] ?? '') }, more: writeList(more) });
@@ -141,7 +141,7 @@ export function chosen(mine, other, pairs, plan, { off = new Set(), on = new Set
   }
   const key = id => pairs.get(id) || (come.has(id) ? fresh(id) : ''), facts = (o, list) => Object.fromEntries(list.filter(k => val(o, k)).map(k => [k, val(o, k)]));
   const add = plan.people.filter(x => come.has(x.id)).map(x => {
-    const p = b.people.get(x.id), f = facts(p, [...PLAIN, ...TOGETHER.born, ...TOGETHER.died, ...TOGETHER.unsure]); for (const [k, most] of Object.entries(LISTS)) { const t = writeList(readable(k, p[k]).slice(0, most)); if (t) f[k] = t; }
+    const p = b.people.get(x.id), f = facts(p, [...PLAIN, ...TOGETHER.born, ...TOGETHER.died, ...TOGETHER.unsure, ...TOGETHER.drawAs]); for (const [k, most] of Object.entries(LISTS)) { const t = writeList(readable(k, p[k]).slice(0, most)); if (t) f[k] = t; }
     return { key: x.key, father: key(p.father), mother: key(p.mother), facts: f, origin: origins(p, other).slice(-MOST).join(' ') };
   });
   const edits = new Map(), weddings = new Map(), into = (m, id, x) => { const e = m.get(id) || { id, changes: {}, before: {} }; Object.assign(e.changes, x.changes); Object.assign(e.before, x.before); m.set(id, e); };

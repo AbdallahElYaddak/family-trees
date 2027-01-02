@@ -13,13 +13,13 @@ var CLIENT_ID = '340659361453-a55plffcoe6ltgh1ve5hl60r4gouv679.apps.googleuserco
 var SITE = 'https://abdallahelyaddak.github.io/family-trees/';
 
 /* Raised with every change to this file, together with site/js/version.js: the site tells an admin whose copy is older. */
-var VERSION = 7;
+var VERSION = 8;
 
 /* Each tab and its columns. The first column is the row's key, except in Suggestions and History, which only grow.
    A person's photo is the number of a picture in Photos. A picture is never changed: a new one gets a new number, so an undo can
    bring the old one back. Photos is large, so it is never read whole. small: a tiny copy for the drawn tree. */
 var TABS = {
-  People: ['id', 'name', 'surname', 'gender', 'father', 'mother', 'born', 'bornHijri', 'died', 'diedHijri', 'place', 'work', 'bio', 'unsure', 'hint', 'photo', 'nickname', 'phones', 'links'],
+  People: ['id', 'name', 'surname', 'gender', 'father', 'mother', 'born', 'bornHijri', 'died', 'diedHijri', 'place', 'work', 'bio', 'unsure', 'hint', 'photo', 'nickname', 'phones', 'links', 'drawAs'], // drawAs: 'name' when the graphs show the real name although there is a nickname
   Marriages: ['id', 'husband', 'wife', 'from', 'fromHijri', 'to', 'toHijri', 'note'],
   Members: ['email', 'role'],
   Settings: ['key', 'value', 'note'],
@@ -179,7 +179,7 @@ function deployment_(address) {
 function view_(t, who) {
   var full = function (fields) { return function (r) { var o = {}; fields.forEach(function (f) { if (r[f] !== '') o[f] = r[f]; }); return o; }; };
   var s = {}; t.Settings.forEach(function (r) { s[r.key] = r.value; });
-  var out = { photos: true, smalls: true, contact: true, title: s.title, family: s.family, root: s.root, role: who.role, calendar: /ه/.test(s.calendar || '') ? 'h' : 'g',
+  var out = { photos: true, smalls: true, contact: true, drawAs: true, title: s.title, family: s.family, root: s.root, role: who.role, calendar: /ه/.test(s.calendar || '') ? 'h' : 'g',
     people: t.People.map(full(TABS.People)), marriages: t.Marriages.map(full(TABS.Marriages)) };
   if (!who.role) out.people.forEach(function (p) { delete p.phones; delete p.links; }); // a public tree never gives these to visitors
   if (who.role === 'admin') out.waiting = waiting_().length;

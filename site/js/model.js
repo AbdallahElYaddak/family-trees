@@ -6,6 +6,9 @@ export const norm = s => String(s).replace(/[\u064B-\u0652\u0640]/g, '').replace
   .replace(/ى/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/\s+/g, '').toLowerCase();
 export const digits = s => String(s).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
 
+/** The name in the graphs. names: 'real', 'nick' (the nickname of everyone who has one), or 'own' (the same, except for those whose profile says the real name). */
+export const drawnName = (p, names = 'own') => names !== 'real' && !(names === 'own' && p.drawAs === 'name') && String(p.nickname || '').trim() || p.name;
+
 /**
  * @param data { title, family, root, people: [{ id, name, gender, father, mother, ... }],
  *               marriages: [{ husband, wife, from, fromHijri, to, toHijri, note }] }
