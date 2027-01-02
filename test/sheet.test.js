@@ -163,7 +163,24 @@ test('a parent who died too young is refused without the child\'s birth, and so 
   const w = world(), set = (id, c, b = {}) => w.call(A, 'change', edit(id, c, b));
   const r = set(1, { born: '1900', died: '1910' }); assert.deepEqual([r.error, r.limit], ['parent_died_young', 12]); ok(set(1, { born: '1900', died: '1911' })); assert.equal(error(set(2, { born: '1900', died: '1911' })), 'parent_died_young');
   assert.equal(error(set(2, { born: '1901' })), 'parents_apart'); assert.equal(error(set(2, { died: '1911' })), 'parents_apart'); ok(set(2, { died: '1912' }));
-  assert.equal(error(set(3, { died: '1911' })), 'parent_too_young'); ok(set(3, { died: '1912' }));
+  assert.equal(error(set(4, { died: '1911' })), 'parent_too_young'); ok(set(4, { died: '1912' })); assert.equal(error(set(3, { died: '1912' })), 'generations_close'); // 3 has a son, 4 has nobody
+});
+test('generations too close together are refused, whoever between them has no year', () => {
+  const w = world(), set = (id, c, b = {}) => w.call(A, 'change', edit(id, c, b)), close = r => assert.deepEqual([r.error, r.limit], ['generations_close', 12]); // 5 is the son of 3, who is the son of 1 and 2
+  ok(set(1, { born: '1950' })); close(set(5, { born: '1955' })); close(set(5, { born: '1973' })); close(set(5, { died: '1973' })); close(set(5, { bornHijri: '1392' })); close(set(3, { died: '1972' })); ok(set(5, { born: '1974' }));
+  close(set(1, { born: '1951' }, { born: '1950' })); ok(w.call(A, 'change', add('child', 5, { name: 'آدم', gender: 'm' }))); close(w.call(A, 'change', add('child', 6, { name: 'نوح', gender: 'm', born: '1997' }))); ok(w.call(A, 'change', add('child', 6, { name: 'نوح', gender: 'm', born: '1998' })));
+  const wed = from => w.call(A, 'change', add('spouse', 4, { name: 'كرم', gender: 'm' }, { from })); close(wed('1971')); close(w.call(A, 'change', add('spouse', 4, { name: 'زيد', gender: 'm', died: '1971' }))); ok(w.call(A, 'change', add('spouse', 4, { name: 'زيد', gender: 'm' }))); close(set(4, { died: '1971' })); ok(wed('1972'));
+  w.set('minParentAge', ''); ok(set(3, { died: '1974' }));
+});
+test('generations too far apart are refused, and only when nothing could fill the time', () => {
+  const w = world(), set = (id, c, b = {}) => w.call(A, 'change', edit(id, c, b)), far = r => assert.equal(r.error, 'generations_far');
+  ok(set(1, { died: '1800' })); far(set(5, { born: '1950' })); far(set(5, { born: '1923' })); ok(set(5, { born: '1922' })); // a father born in 1801 at the latest, dead by 1921, and a year
+  far(set(3, { died: '1922' })); far(w.call(A, 'change', add('spouse', 4, { name: 'كرم', gender: 'm' }, { from: '1922' }))); ok(w.call(A, 'change', add('spouse', 4, { name: 'كرم', gender: 'm' }, { from: '1921' })));
+  far(w.call(A, 'change', add('child', 4, { name: 'نوح', gender: 'm', born: '1862' }))); ok(w.call(A, 'change', add('child', 4, { name: 'نوح', gender: 'm', born: '1861' }))); // through a mother: 60 years at most
+  w.set('maxMotherAge', ''); w.set('maxLife', ''); ok(set(5, { born: '1950' }, { born: '1922' }));
+});
+test('a loop typed in the sheet by hand is refused, not followed for ever', () => {
+  const w = world(), d = w.tabs.get('People').d; d.find(r => r[0] === '1')[d[0].indexOf('father')] = '5'; assert.equal(error(w.call(A, 'change', edit(4, { work: 'x' }, {}))), 'parent_loop');
 });
 test('the limits are the Settings tab\'s: changed, switched off, missing or nonsense', () => {
   const w = world(), set = (id, c) => w.call(A, 'change', edit(id, c, {})), rows = () => w.tabs.get('Settings').d;

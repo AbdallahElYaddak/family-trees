@@ -70,7 +70,8 @@ limit is a row in the Settings tab; an empty one is switched off:
 
 A missing year does not hide a mistake: someone who died before `minMarriageAge` cannot be
 married, someone who died before `minParentAge` cannot be a parent, and a couple must have been
-old enough while both were alive.
+old enough while both were alive. Someone without a birth year is still bounded by their
+ancestors, so generations too close together or too far apart are refused as well.
 
 A mistake already in the sheet does not stop other changes. Historical figures are in the site's own
 files and are not held to the unlikely limits.
