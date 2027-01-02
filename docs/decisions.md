@@ -48,7 +48,8 @@ Agreed with the project's owner on 2027-01-01.
 | Where photos are kept | In a tab of the private sheet, one in each cell. Google read one in 0.4 seconds from a sheet of 300, and no new permission is needed |
 | How many | One portrait for each person for now |
 | Phones and links | Up to 5 phones and 10 links a person, each with an optional label. Only invited members see them: a public tree never gives them to visitors. Links are copied with a tree; phones only when the admin turns on «أرقام الهواتف مع النسخة». Calls and links open from the profile, and WhatsApp for numbers with a country code |
-| Nickname | One field, «اللقب/الكنية», in the profile and found by the search. In both graphs it takes the place of the name; a button shows the real names instead, each person's own choice. Full names are always the real ones |
+| Nickname | One field, «اللقب/الكنية», in the profile and found by the search. In both graphs, and on the olive tree's ribbon, it takes the place of the name; the title above the tree always has the real one |
+| Which name is drawn | A choice in each profile, «الاسم الظاهر في الشجرة»: the nickname, unless the real name is chosen. Members may suggest it. A switch shows «الأسماء الحقيقية», «الألقاب» or «مخصص», what the profiles say; each person's own choice, «مخصص» at first |
 | Where they show | In the profile, and in both graphs: filling the circle with the name on a ribbon in the olive tree, and beside the name in the diagram. A button hides them, on at first; PDF and print show what the screen shows |
 | Cropping | The person adding it moves and zooms it inside a square before saving |
 | Members | May suggest a photo; an admin approves it |

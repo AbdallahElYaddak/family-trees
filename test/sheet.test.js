@@ -235,6 +235,11 @@ test('a nickname, phones and links are kept tidy, and suggested like anything el
   ok(w.call(M, 'suggest', edit(5, { phones: '123' }, { phones: tidyPhones }))); ok(w.call(A, 'decide', { suggestion: '1', approve: true, now: { phones: tidyPhones } })); assert.equal(person(w, 5).phones, '123'); ok(w.call(A, 'change', edit(5, { phones: '' }, { phones: '123' }))); assert.equal(person(w, 5).phones, '');
   ok(w.call(A, 'change', add('child', 3, { name: 'x', gender: 'm', ...contact }))); assert.equal(person(w, 6).phones, tidyPhones);
 });
+test('which name the tree shows is kept, suggested, seen by visitors, and copied', async () => {
+  const w = world(), tree = ok(w.call(A, 'change', edit(5, { nickname: 'أبو عمر', drawAs: 'name' }, {}))).tree; assert.equal(tree.drawAs, true); assert.equal(person(w, 5).drawAs, 'name'); w.set('public', 'yes'); assert.equal(ok(w.call('', 'tree')).people.find(x => x.id === '5').drawAs, 'name');
+  ok(w.call(M, 'suggest', edit(5, { drawAs: '' }, { drawAs: 'name' }))); ok(w.call(A, 'decide', { suggestion: '1', approve: true, now: { drawAs: 'name' } })); assert.equal(person(w, 5).drawAs, ''); ok(w.call(A, 'undo', { change: '2' })); assert.equal(person(w, 5).drawAs, 'name');
+  const c = big(['cloning']), n = fresh(); ok(c.call(A, 'change', edit(5, { nickname: 'x', drawAs: 'name' }, {}))); await clone(c, n); assert.equal(n.rows('People').find(p => p.id === '5').drawAs, 'name');
+});
 test('what is not a phone or a link is refused', () => {
   const w = world(), t = (k, v) => error(w.call(A, 'change', edit(5, { [k]: v }, {})));
   for (const v of ['غير معروف', '12', '1'.repeat(40), 'tel:123456', '=1+1']) assert.equal(t('phones', v), 'bad_phone', v); for (const v of ['javascript:alert(1)', 'example.test', 'https://a b', 'https://x.test/"><script>', 'data:text/html,x']) assert.equal(t('links', v), 'bad_link', v);
@@ -286,7 +291,7 @@ test('a photo can be replaced, removed and brought back', () => {
 });
 test('a tree from before photos goes on as it was, and its first photo adds what is missing', () => {
   const w = world(), d = w.tabs.get('People').d; ok(w.call(A, 'change', edit(5, { work: 'x' }, {}))); for (const r of d) r.length = 15; w.tabs.delete('Photos');
-  for (const r of w.tabs.get('History').d.slice(1)) for (const c of [6, 7]) if (r[c]) { const o = JSON.parse(r[c]); for (const k of ['photo', 'nickname', 'phones', 'links']) delete o[k]; r[c] = JSON.stringify(o); }
+  for (const r of w.tabs.get('History').d.slice(1)) for (const c of [6, 7]) if (r[c]) { const o = JSON.parse(r[c]); for (const k of ['photo', 'nickname', 'phones', 'links', 'drawAs']) delete o[k]; r[c] = JSON.stringify(o); }
   ok(w.call(M, 'tree')); assert.equal(error(w.call(M, 'photo', { photo: 'x' })), 'no_photo'); assert.equal(ok(w.call(A, 'history'))[0].newer, undefined); ok(w.call(A, 'undo', { change: '1' })); assert.equal(person(w, 5).work, ''); assert.equal(d[0][15], 'photo'); for (const r of d) r.length = 15;
   ok(w.call(A, 'change', photo(5, jpeg(1)))); assert.equal(d[0][15], 'photo'); assert.equal(ok(w.call(M, 'photo', { photo: person(w, 5).photo })).picture, jpeg(1));
   const q = world(); q.tabs.get('Photos').d[0] = ['my own']; assert.deepEqual([q.call(A, 'change', photo(5, jpeg(1)))].map(r => [r.error, r.limit]), [['wrong_columns', 'Photos']]); assert.equal(q.tabs.get('Photos').d.length, 1);

@@ -48,8 +48,8 @@ test('search by name, by name and fathers, with "ibn", and by Arabic number', ()
   assert.equal(ids(f.search('احمد')), '7'); assert.equal(ids(f.search('آدم بن أحمد بن عمر')), '9');
   assert.equal(ids(f.search('ادم عمر')), ''); assert.equal(ids(f.search('٩')), '9'); assert.equal(ids(f.search(' ')), '');
 });
-test('the graphs show the nickname when there is one, or the real names when asked', () => {
-  assert.equal(drawnName({ name: 'عمر', nickname: ' أبو خالد ' }), 'أبو خالد'); assert.equal(drawnName({ name: 'عمر', nickname: 'أبو خالد' }, true), 'عمر'); assert.equal(drawnName({ name: 'عمر', nickname: ' ' }), 'عمر'); assert.equal(drawnName({ name: 'عمر' }), 'عمر');
+test('the graphs show real names, nicknames, or what each profile says', () => {
+  assert.equal(drawnName({ name: 'عمر', nickname: ' أبو خالد ' }), 'أبو خالد'); assert.deepEqual(['real', 'nick', 'own'].map(k => drawnName({ name: 'عمر', nickname: 'أبو خالد' }, k)), ['عمر', 'أبو خالد', 'أبو خالد']); assert.deepEqual(['real', 'nick', 'own'].map(k => drawnName({ name: 'عمر', nickname: 'أبو خالد', drawAs: 'name' }, k)), ['عمر', 'أبو خالد', 'عمر']); assert.equal(drawnName({ name: 'عمر', nickname: 'أبو خالد', drawAs: 'x' }), 'أبو خالد'); assert.equal(drawnName({ name: 'عمر', nickname: ' ' }), 'عمر'); assert.equal(drawnName({ name: 'عمر' }), 'عمر');
 });
 test('data that cannot be drawn is refused', () => {
   const swap = (id, more) => data({ people: data().people.map(p => p.id === id ? { ...p, ...more } : p) });

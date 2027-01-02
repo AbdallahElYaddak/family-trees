@@ -25,6 +25,10 @@ test('blanks are filled, other values are only offered, and one name in two spel
   assert.equal(plan(a, b, undefined, { on: new Set(['person 1 work']) }).send.edits[0].changes.work, 'y'); assert.equal(plan(a, b, undefined, { off: new Set(['person 1 place']) }).send.edits[0].changes.place, undefined);
   const full = Array.from({ length: 5 }, (_, i) => `100${i}`).join('\n'); assert.equal(plan(tree('a', [P('1', 'x', { phones: full })]), tree('b', [P('5', 'x', { origin: 'a:1', phones: '999' })])).count, 0);
 });
+test('which name the tree shows comes with a new person, and is only offered for someone who is here', () => {
+  const b = tree('b', [P('5', 'x', { origin: 'a:1', drawAs: 'name' }), P('6', 'y', { father: '5', nickname: 'z', drawAs: 'name' })]), r = plan(tree('a', [P('1', 'x')]), b); assert.equal(r.details.length, 0); assert.deepEqual(r.differences.map(x => [x.key, x.changes, x.before]), [['drawAs', { drawAs: 'name' }, { drawAs: '' }]]); assert.equal(r.send.edits.length, 0); assert.equal(r.send.add[0].facts.drawAs, 'name');
+  assert.equal(plan(tree('a', [P('1', 'x', { drawAs: 'name' })]), tree('b', [P('5', 'x', { origin: 'a:1' })])).count, 0);
+});
 test('a date is chosen whole: both calendars from one tree', () => {
   const r = plan(tree('a', [P('1', 'x', { born: '1950' })]), tree('b', [P('5', 'x', { origin: 'a:1', bornHijri: '1380' })])); assert.equal(r.details.length, 0); assert.deepEqual(r.differences[0].changes, { born: '', bornHijri: '1380' });
 });

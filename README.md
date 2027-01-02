@@ -145,9 +145,10 @@ files and are not held to the unlikely limits.
 
 ## How a family is drawn
 
-- Someone with a nickname is drawn with it in place of their name. A button shows the real names, also
-  in the PDF and in print; the choice is kept on the device. Full names, as on the olive tree's plaque
-  and ribbon, are always the real ones.
+- Someone with a nickname is drawn with it in place of their name, on the olive tree's ribbon too, unless
+  their profile says the real name (`drawAs` in the People tab is then `name`). A switch shows real names
+  or nicknames for everyone, or what the profiles say, also in the PDF and in print; the choice is kept on
+  the device. The title above the olive tree always has the real name.
 - The tree holds the first ancestor's descendants. A husband or wife from outside has a
   profile, but no place of their own in the tree.
 - When two cousins marry, their children are drawn once, under the father. Both parents'

@@ -10,7 +10,7 @@ button.main,.switch [aria-pressed=true]{background:var(--green);color:#fff;borde
 
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line)}
 .bar h1{font-size:19px;margin:0 0 0 8px}
-.switch{display:flex}.switch button{border-radius:0}.switch button:first-child{border-radius:0 6px 6px 0}.switch button:last-child{border-radius:6px 0 0 6px;border-right:0}
+.switch{display:flex}.switch button{border-radius:0}.switch button:first-child{border-radius:0 6px 6px 0}.switch button:last-child{border-radius:6px 0 0 6px}.switch button:not(:first-child){border-right:0}
 .search{position:relative;flex:0 1 260px}.search input{width:100%}
 #found{position:absolute;z-index:5;inset-inline:0;top:calc(100% + 4px);min-width:240px;max-height:50vh;overflow:auto;background:#fff;border:1px solid #9aa5a1;border-radius:8px;padding:4px;box-shadow:0 6px 20px #0003}
 #found button{display:block;width:100%;text-align:start;border:0}#found p{margin:6px 10px}

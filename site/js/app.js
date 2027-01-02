@@ -16,22 +16,22 @@ const smallScreen = /Android|iPhone|iPad/i.test(navigator.userAgent);
 let family, theme = 'olive', focus = '', sel = '', folded = new Set(), drawn = null, V = { x: 0, y: 0, k: 1 }, printing = false;
 let couples = false; try { couples = localStorage.getItem('couples') === 'yes'; } catch { /* blocked */ }
 let withFaces = true; try { withFaces = localStorage.getItem('faces') !== 'no'; } catch { /* blocked */ }
-let realNames = false; try { realNames = localStorage.getItem('realNames') === 'yes'; } catch { /* blocked */ }
+const NAMES = { real: 'namesReal', nick: 'namesNick', own: 'namesOwn' }; let names = 'own'; try { const n = localStorage.getItem('names'); if (Object.hasOwn(NAMES, n)) names = n; } catch { /* blocked */ }
 const faces = createFaces({ ask: ids => session.smalls(ids), picture: id => session.photo(id), add: list => session.addSmalls(list) });
 const face = id => withFaces ? faces.of(family.get(id)?.photo) : '';
 
 /* ---------- drawing ---------- */
 
-/** The name in a circle or a box. The plaque and the ribbon have the full name, which is always the real one. */
-const nameIn = id => { const p = family.get(id); return p ? drawnName(p, realNames) : ''; };
+/** The name in a circle or a box. */
+const nameIn = id => { const p = family.get(id); return p ? drawnName(p, names) : ''; };
 function texts(f) {
   const p = family.get(f.i), name = f.i === family.root.id ? `${p.name} ${family.family}`.trim() : fullName(family, p);
-  return { title: t.familyTree(name), full: name };
+  return { title: t.familyTree(name), full: nameIn(p.id) === p.name ? name : nameIn(p.id) }; // the plaque always has the real name; a nickname stands alone on the ribbon
 }
 function draw() {
   const f = family.node(focus); for (const n of family.nodes.values()) n.n = nameIn(n.i);
   drawn = theme === 'olive' ? drawOlive({ map, f, nameOf: nameIn, texts, small_screen: smallScreen, face, spouses: family.spouses(f.i), unknown: t.nobody }) : drawDiagram({ map, family, folded, couples, face, nameOf: nameIn });
-  $('names').hidden = ![...family.people.values()].some(p => drawnName(p) !== p.name); $('names').textContent = realNames ? t.nicknames : t.realNames; $('names').title = realNames ? '' : t.realNamesNote;
+  $('names').hidden = ![...family.people.values()].some(p => drawnName(p, 'nick') !== p.name); for (const [k, id] of Object.entries(NAMES)) $(id).setAttribute('aria-pressed', k === names);
   $('up').hidden = $('top').hidden = theme !== 'olive' || !f.p;
   $('couples').hidden = theme !== 'diagram'; $('alone').setAttribute('aria-pressed', !couples); $('married').setAttribute('aria-pressed', couples);
   $('olive').setAttribute('aria-pressed', theme === 'olive'); $('diagram').setAttribute('aria-pressed', theme === 'diagram');
@@ -179,7 +179,8 @@ $('zoomIn').onclick = () => zoom(1.4); $('zoomOut').onclick = () => zoom(1 / 1.4
 $('fit').onclick = () => { if (theme === 'diagram' && folded.size) { folded.clear(); draw(); } fit(); };
 $('up').onclick = () => setTheme('olive', family.node(focus).p); $('top').onclick = () => setTheme('olive', family.root.id);
 $('numbers').onclick = () => { $('numbers').textContent = map.classList.toggle('nonum') ? t.showNumbers : t.hideNumbers; };
-$('names').onclick = () => { realNames = !realNames; try { localStorage.setItem('realNames', realNames ? 'yes' : 'no'); } catch { /* blocked: it holds until the page is closed */ } draw(); };
+$('names').ariaLabel = t.names;
+for (const [k, id] of Object.entries(NAMES)) { $(id).textContent = t.namesAs[k]; $(id).onclick = () => { names = k; try { localStorage.setItem('names', k); } catch { /* blocked: it holds until the page is closed */ } draw(); }; }
 $('faces').onclick = () => { withFaces = !withFaces; try { localStorage.setItem('faces', withFaces ? 'yes' : 'no'); } catch { /* blocked: it holds until the page is closed */ } draw(); loadFaces().catch(console.error); };
 $('pdf').onclick = async () => {
   $('pdf').disabled = true; say(t.making); const file = await makePdf(map, drawn.box, drawn.probe); $('pdf').disabled = false;
@@ -191,10 +192,10 @@ let wait; addEventListener('resize', () => { clearTimeout(wait); wait = setTimeo
 
 /* ---------- showing a tree ---------- */
 
-let shown = '', role = '', photos = false, smalls = false, contact = false, cloning = '', clonePhones = false, editor = null, session = null;
+let shown = '', role = '', photos = false, smalls = false, contact = false, drawAs = false, cloning = '', clonePhones = false, editor = null, session = null;
 async function use(data) {
   const text = JSON.stringify(data); if (text === shown) return;
-  family = createFamily(data); shown = text; photos = Boolean(data.photos); smalls = Boolean(data.smalls); contact = Boolean(data.contact); clonePhones = Boolean(data.clonePhones); cloning = tree && data.clone || ''; role = tree ? data.role || '' : ''; document.title = $('title').textContent = family.title; showCalendar(chosenCalendar() || (data.calendar === 'h' ? 'h' : 'g'));
+  family = createFamily(data); shown = text; photos = Boolean(data.photos); smalls = Boolean(data.smalls); contact = Boolean(data.contact); drawAs = Boolean(data.drawAs); clonePhones = Boolean(data.clonePhones); cloning = tree && data.clone || ''; role = tree ? data.role || '' : ''; document.title = $('title').textContent = family.title; showCalendar(chosenCalendar() || (data.calendar === 'h' ? 'h' : 'g'));
   if (!family.node(focus)) focus = family.root.id; if (!family.get(sel)) sel = ''; folded = new Set([...folded].filter(id => family.node(id)));
   if (drawn) { draw(); if (theme === 'olive') fit(); } else await setTheme('olive');
   showProfile(true);
@@ -259,7 +260,7 @@ if (!tree) {
 } else if (!goodTree(tree)) $('chosen').textContent = t.badLink;
 else {
   session = createSession(tree, { signIn });
-  editor = createEditor({ dialog: $('panel'), body: $('panel-body'), family: () => family, role: () => role, say, picture, tree, photos: () => photos, contact: () => contact, clonePhones: () => clonePhones, cloning: () => cloning, outdated: () => session.script() < SCRIPT, link: `${location.origin}${location.pathname}#tree=${tree}`,
+  editor = createEditor({ dialog: $('panel'), body: $('panel-body'), family: () => family, role: () => role, say, picture, tree, photos: () => photos, contact: () => contact, drawAs: () => drawAs, clonePhones: () => clonePhones, cloning: () => cloning, outdated: () => session.script() < SCRIPT, link: `${location.origin}${location.pathname}#tree=${tree}`,
     call: (action, more) => session.call(action, more), done: data => { turn++; $('refresh').disabled = false; $('refresh').textContent = t.refresh; accepted(data); } });
   document.title = t.private; const copy = session.copy();
   if (copy) { await show(copy.data); if (copy.email && !session.token()) session.googleButton($('google'), enter, true).catch(() => { /* the refresh below says what is wrong */ }); }
